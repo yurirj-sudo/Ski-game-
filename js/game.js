@@ -45,9 +45,9 @@
   function setState(s) {
     state = s; body.dataset.screen = s;
     $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s) || !!home;
-    $('home').hidden = s !== 'home'; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
+    $('home').hidden = s !== 'home'; $('dbody').onclick = null; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
     $('phoneBtn').hidden = !['map', 'count', 'run', 'home'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
-    $('pause').hidden = !['count', 'run', 'home'].includes(s); $('setup').hidden = s !== 'map';
+    $('pause').hidden = !['count', 'run', 'home'].includes(s); $('mapBtn').hidden = !['count', 'run'].includes(s); $('setup').hidden = s !== 'map';
     $('skip').hidden = s !== 'lift';
   }
   let skip = null, home = null, house = null;
@@ -79,9 +79,9 @@
   let loaded = '';
   function load() {
     try { setupView(); } catch { return; }
-    if (loaded !== place.id + pick.crowd) { world?.dispose(); course = K.makeCourse(place, pick.crowd === 'cheia'); world = null; }
+    if (loaded !== place.id + pick.crowd) { world?.dispose(); course = K.makeCourse(place, place.trail ? null : pick.crowd === 'cheia'); world = null; }
     // Mundo novo a cada descida: bandeiras e marcas na neve voltam ao começo
-    world?.dispose(); world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd;
+    world?.dispose(); fork = facade = null; world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd; if (place.trail) trailWorld();
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); drawMinimap();
   }
 
@@ -101,13 +101,13 @@
     touchy();
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
     $('hint').style.opacity = 1; $('hint').hidden = false;
-    setState('count'); placeCamera(1, true); hud();
+    findWay(); setState('count'); placeCamera(1, true); hud();
   }
   function touchy() { if (matchMedia('(pointer:coarse)').matches) body.classList.add('is-touch'); }
   // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
   // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
-    if (house) house.visible = run.d < 170;
+    if (house) house.visible = run.d < 170; if (facade) facade.visible = run.d > course.length - 290;
     const back = (4.4 + run.speed * .03) * prefs.num('camera'), bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
     const x = run.x - Math.sin(angle) * back, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
     const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
@@ -135,7 +135,7 @@
       else if (e.type === 'trick') { K.sound.trick(); }
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); gateDots[e.gate.index].setAttribute('fill', '#c3ccd8'); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
-      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
+      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(place.free ? 'Belo salto!' : `Belo salto! −${K.JUMP_BONUS} s`); } }
       else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY + ({ skier: 5, trick: 8 }[e.kind] || 0) && !run.rescued) { run.rescued = true; run.down += 3; storyAt = clock + run.fall.time + .7; }
         dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
       else if (e.type === 'bounce') { K.sound.bump(e.speed / 30); shake = Math.max(shake, .15); world.puff(run.x, y + .1, -run.d, Math.sin(run.travel) * e.speed * .5, 2.2, -e.speed * .5, 40, 3.4, .55, 1.2); }
@@ -144,13 +144,13 @@
     }
   }
   function hud() {
-    if (place.free) { $('time').textContent = Math.max(0, Math.round(course.length - run.d)) + ' m'; $('flags').textContent = 'até a base'; }
+    if (place.free) { $('time').textContent = Math.max(0, Math.round(course.length - run.d)) + ' m'; $('flags').textContent = place.trail ? 'até a chegada' : 'até a base'; }
     else { $('time').textContent = fmt(K.total(run)); $('flags').textContent = `${run.passed} de ${course.gates.length} bandeiras`; }
     $('speed').firstChild.textContent = Math.round(run.speed * K.KMH);
     $('money').textContent = $('phoneMoney').textContent = K.cash(wallet.money);
     const slowNow = state === 'run' && run.speed < 5 && !run.down && !run.finished && run.air <= 0; if (slowNow === $('pushBtn').hidden && (slowNow || !keys.has('up'))) $('pushBtn').hidden = !slowNow;
     $('slope').textContent = (course.grade(run.d) < -.02 ? 'subida ' : '') + degrees(Math.abs(course.grade(run.d)));
-    moveMinimap();
+    moveMinimap(); goalPill();
   }
 
   // ---------- mapa da pista no canto ----------
@@ -161,7 +161,7 @@
     const c = K.colors[place.color].hex, line = 'M' + xs.map((x, i) => mapAt(x, L * i / 120).join(' ')).join('L');
     $('minimap').setAttribute('viewBox', `0 0 ${W} ${H}`);
     $('minimap').innerHTML = `<rect width="${W}" height="${H}" rx="8" fill="#fff" fill-opacity=".82"/><path d="${line}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-      ${course.gates.map(g => { const [x, y] = mapAt(g.x, g.d); return `<circle class="g" cx="${x}" cy="${y}" r="2.3" fill="#10203a"/>`; }).join('')}${run_others()}<path d="M${W / 2 - 9} ${H - 5}h18" stroke="#e2323f" stroke-width="4"/><circle id="me" r="6" fill="#ff5a1f" stroke="#fff" stroke-width="2.5"/>`;
+      ${course.gates.map(g => { const [x, y] = mapAt(g.x, g.d); return `<circle class="g" cx="${x}" cy="${y}" r="2.3" fill="#10203a"/>`; }).join('')}${run_others()}<path d="M${W / 2 - 9} ${H - 5}h18" stroke="#e2323f" stroke-width="4"/><circle id="aim" r="5.5" fill="none" stroke="#ff5a1f" stroke-width="3.5" visibility="hidden"/><circle id="me" r="6" fill="#ff5a1f" stroke="#fff" stroke-width="2.5"/>`;
     dot = $('me'); dots = [...$('minimap').querySelectorAll('.o')]; gateDots = [...$('minimap').querySelectorAll('.g')];
   }
   let gateDots = [];
@@ -254,19 +254,66 @@
   }
   $('skipStory').onclick = endStory;
 
-  // ---------- jogo livre: a mansão no alto da montanha ----------
-  function goHome(hurt = false) {
+  // ---------- lugares marcados no mapa ----------
+  // target = lugar marcado. No meio da descida aparece um arco laranja que leva para a trilha dele; a trilha termina na porta
+  let target = null, fork = null, facade = null, crossing = false, side = 1;
+  const heading = (f, a, b) => Math.atan2(f(b) - f(a), b - a);
+  function trailWorld() {
+    const s = K.spot(place.spot), L = course.length, pts = []; for (let d = 55; d < L - 12; d += 34) { const x = course.line(d); if (course.near(d).every(o => Math.hypot(o.x - x, o.d - d) > o.r + 1.8) && !course.ramps.some(q => Math.abs(q.d + 3 - d) < 8 && Math.abs(q.x - x) < 4)) pts.push([x, d, heading(course.line, d - 4, d + 4)]); }
+    world.guide(pts); if (!s.house) return;
+    const h = K.houses[s.house](world), g = h.g, x = course.center(L), y = world.ground(x, L + K.HOUSE); g.position.set(x, y, -(L + K.HOUSE)); g.rotation.y = Math.PI; world.scene.add(g); facade = g; for (const q of [...h.rooms, { x: 0, z: 1, l: 0 }]) h.update(0, 1 / 60, q, q.l || 0);
+    const [x0, , x1, z1] = h.box; world.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8];
+  }
+  function findWay(missed) {
+    fork = null; if (!world || !run) return; const s = target && K.spot(target);
+    if (!s || place.trail && place.spot === target || s.piste === place) { if (!place.trail) world.guide(null); return; }
+    fork = K.findFork(course, run.d, run.speed, side); side = -side; if (!fork) { if (!place.trail) world.guide(null); return; }
+    const from = run.d, line = d => K.forkLane(course, from, fork.x, fork.d, d), pts = []; for (let d = Math.max(run.d + 16, 6); d < fork.d - 3; d += 9) pts.push([line(d), d, heading(line, d - 3, d + 3)]);
+    world.guide(pts, { ...fork, text: s.arch, color: s.color }); if (missed) toast('Passou do arco. Tem outro logo à frente');
+  }
+  function goalPill() {
+    const s = target && K.spot(target); if (!s) { $('goal').hidden = true; $('aim').setAttribute('visibility', 'hidden'); return; }
+    $('goal').hidden = false; $('goalName').textContent = s.name; const there = place.trail && place.spot === target, off = fork ? fork.x - run.x : 0;
+    $('goalHow').textContent = there ? `Siga as setas: ${Math.max(0, Math.round(course.length - run.d))} m` : s.piste === place ? 'É esta pista' : fork ? `Arco ${Math.abs(off) < 4 ? 'à frente' : off > 0 ? 'à direita' : 'à esquerda'}: ${Math.max(0, Math.round(fork.d - run.d))} m` : 'Desça até o fim para continuar';
+    $('aim').setAttribute('visibility', fork ? 'visible' : 'hidden'); if (fork) { const [a, b] = mapAt(fork.x, fork.d); $('aim').setAttribute('cx', a); $('aim').setAttribute('cy', b); }
+    if (!fork || crossing || state !== 'run' || run.d < fork.d) return; if (Math.abs(run.x - fork.x) < fork.half && !run.down) goSpot(s, run.speed); else if (run.d > fork.d + 6) findWay(true);
+  }
+  // Troca de percurso sem parar: a tela clareia e o jogador sai já descendo na trilha
+  function goSpot(s, speed = 0) {
+    if (crossing) return; crossing = true; run && (run.safe = 9); storyAt = 0; $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on');
+    setTimeout(() => {
+      crossing = false; story?.end(); story = null; home = house = null; $('night').style.opacity = 0; place = s.piste || s.trail; if (s.piste) { color = s.piste.color; target = null; } load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
+      startRun(); if (!s.piste) { wait = 0; run.speed = K.clamp(speed, 9, 20); run.safe = 2.5; $('hint').style.opacity = 0; setState('run'); placeCamera(1, true); step(1 / 60); toast('Trilha: ' + s.name); } $('fade').classList.remove('on');
+    }, 420);
+  }
+  function mark(id) {
+    target = id; const s = id && K.spot(id), from = phoneFrom;
+    if (!s) { if (world && run && from !== 'map') { if (!place.trail) world.guide(null); fork = null; } goalPillSafe(); return; }
+    closePhone(); if (from === 'end') goSpot(s); else if (from === 'map') { s.piste ? (color = s.piste.color, target = null, refresh(), toast('Toque em Subir para ir')) : goSpot(s); } else if (from === 'home') toast(`Marcado: ${s.name}. Saia pela porta e siga as setas`); else { findWay(); hud(); toast('Siga as setas laranja'); }
+    return 'fechou';
+  }
+  const goalPillSafe = () => { if (run && course && !$('hud').hidden) goalPill(); else $('goal').hidden = true; };
+  // Onde o jogador está, no desenho do mapa
+  function where() {
+    const from = phoneFrom, base = [505, 772]; if (from === 'map' || !place) return { now: true, to: target };
+    const t = run ? K.clamp(run.d / course.length, 0, 1) : 0, s = place.trail ? K.spot(place.spot) : K.spots.find(q => q.home === place), to = target; if (!s) return { here: K.map.along(place.id, t), at: place.id, to, now: from === 'end' };
+    const [x, y] = s.map; if (place.trail) return { here: [x + (1 - t) * 40, y - (1 - t) * 90], to, at: t > .97 ? s.id : null, now: from === 'end' }; const inside = from === 'home'; return { here: inside ? [x, y] : [x + (base[0] - x) * t, y + (base[1] - y) * t], at: inside ? s.id : null, to, now: from === 'end' };
+  }
+
+  // ---------- jogo livre: a mansão no alto da montanha e a casa dos outros ----------
+  let spotNow = null;
+  function goHome(hurt = false, at = K.spot('mansao'), arrive = false) {
     K.sound.start(); setState('travel'); $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on'); keys.clear(); touches.clear(); touchy();
     setTimeout(() => {
-      story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
+      story?.end(); story = null; storyAt = 0; shot = null; spotNow = at; place = at.home; if (target === at.id) target = null; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
-      home = K.makeVisit({ world, house: K.houses.minha(world), who: pick.who, hurt }, {
-        running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
+      home = K.makeVisit({ world, house: K.houses[at.house](world), who: pick.who, hurt, ...(arrive ? { gear: pick.gear, at: [0, -1.9, 0, Math.PI] } : {}) }, {
+        running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].hi?.(K.player.name) || K.friends[id].name), snacks, onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
-      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
     }, 430);
   }
   // Sinuca e fliperama: a casa espera enquanto a partida corre
@@ -291,7 +338,7 @@
     run = fresh(); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
     rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
-    setState('run'); placeCamera(1, true); hud();
+    findWay(); setState('run'); placeCamera(1, true); hud();
   }
   let walked = 0; // tempo andando, para esconder a dica
 
@@ -368,7 +415,7 @@
     canShoot: () => phoneFrom !== 'map' && !!world,
     aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
     snap: rect => { render(); return grab(rect, 640).toDataURL('image/jpeg', .84); },
-    changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
+    where, mark, changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
     close: () => closePhone(),
   });
   function openPhone(app) {
@@ -381,7 +428,7 @@
     if (!K.phone.isOpen) return; K.phone.hide(); shot = null; $('phoneBtn').hidden = state === 'end'; $('phoneMoney').textContent = K.cash(wallet.money);
     if (state === 'phone') setState(phoneFrom);
   }
-  $('phoneBtn').onclick = openPhone;
+  $('phoneBtn').onclick = openPhone; $('mapBtn').onclick = () => openPhone('mapa'); $('goalOff').onclick = () => { target = null; if (!place.trail) world.guide(null); fork = null; goalPill(); };
 
   let before = 0;
   function loop(now) {
@@ -396,11 +443,18 @@
   // ---------- fim, pausa ----------
   let action = null, extra = null;
   function dialog(title, html, button, fn) {
-    $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('d2').hidden = false; $('d4').hidden = true; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
+    $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('dialog').classList.remove('low'); $('d2').hidden = false; $('d4').hidden = true; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
   function finish() {
+    const goal = target && K.spot(target), onward = () => { if (goal) { $('d3').textContent = 'Continuar: ' + goal.name; $('d3').hidden = false; extra = () => goSpot(goal); } };
+    if (place.trail) {
+      const s = K.spot(place.spot); if (target === s.id) target = null; setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money); const won = earned ? `<p>Você ganhou ${K.cash(earned)} em manobras no caminho.</p>` : '';
+      if (s.house) { dialog(s.name, `<p>Você chegou esquiando!</p>${won}`, 'Tirar o equipamento e entrar', () => goHome(false, s, true)); $('dialog').classList.add('low'); $('d3').textContent = 'Ir para outro lugar'; extra = () => openPhone('mapa'); }
+      else { dialog(s.name, won || '<p>Fim do parque. Faça manobras nas rampas para ganhar dinheiro.</p>', 'Descer de novo', () => goSpot(s)); $('d3').textContent = 'Ir para outro lugar'; extra = () => openPhone('mapa'); }
+      return;
+    }
     if (place.free) {
       setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money);
-      return dialog('Chegou à base!', `<dl class="gain"><dt>Manobras nesta descida</dt><dd>${K.cash(earned)}</dd><dt>Seu dinheiro agora</dt><dd>${K.cash(wallet.money)}</dd></dl><p>O teleférico leva você de volta para casa, no alto da montanha.</p>`, 'Subir para a mansão', () => goHome());
+      return dialog('Chegou à base!', `<dl class="gain"><dt>Manobras nesta descida</dt><dd>${K.cash(earned)}</dd><dt>Seu dinheiro agora</dt><dd>${K.cash(wallet.money)}</dd></dl><p>O teleférico leva você de volta para casa, no alto da montanha.</p>`, 'Subir para a mansão', () => goHome()), onward();
     }
     const t = K.total(run), m = K.medal(place, t), all = store.get('recorde', {}), k = recordKey(place), old = all[k], better = !old || t < old;
     if (better) { all[k] = t; store.set('recorde', all); }
@@ -412,7 +466,7 @@
       <dt class="total">Tempo final</dt><dd class="total">${fmt(t)} s</dd></dl>
       <dl class="gain"><dt>Bandeiras e manobras</dt><dd>${K.cash(earned - prize - full)}</dd>${prize ? `<dt>Medalha de ${m}</dt><dd>${K.cash(prize)}</dd>` : ''}${full ? `<dt>Todas as bandeiras</dt><dd>${K.cash(full)}</dd>` : ''}<dt>Seu dinheiro agora</dt><dd>${K.cash(wallet.money)}</dd></dl>
       <p>${better ? (old ? `Novo recorde! O anterior era ${fmt(old)} s.` : 'Primeiro tempo registrado nesta pista.') : `Seu recorde é ${fmt(old)} s.`}</p>${next ? `<p>Para a medalha de ${nextName}, faça até ${next} s.</p>` : ''}`,
-      'Descer de novo', () => { load(); startRun(); });
+      'Descer de novo', () => { load(); startRun(); }); onward();
   }
   let resume = 'run';
   function pause() {
@@ -421,8 +475,8 @@
   }
   function pauseMenu() {
     const inside = resume === 'home';
-    dialog('Pausado', inside ? '<p>Ande pela casa e use os botões que aparecem perto das coisas. O equipamento fica no armário do quarto.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
-    if (place.free && !inside) { extra = () => goHome(); $('d3').textContent = 'Voltar para a mansão'; $('d3').hidden = false; }
+    dialog('Pausado', inside ? '<p>Ande e use os botões que aparecem perto das coisas. O equipamento fica no suporte perto da porta. Para visitar alguém, marque o lugar no mapa do celular.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
+    if (place.free && (!inside || spotNow.id !== 'mansao')) { extra = () => goHome(); $('d3').textContent = 'Voltar para a mansão'; $('d3').hidden = false; }
     $('d4').hidden = false;
   }
   // ---------- nome e configurações ----------
@@ -444,9 +498,16 @@
     dialog('Qual é o seu nome?', '<label class="field">Nome de quem vai jogar<input id="nameField" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go"></label><p class="small">Só precisa escrever uma vez. Seu dinheiro, suas compras e seus recordes também ficam salvos.</p>', 'Começar', () => { const v = $('nameField').value.trim(); if (!v) return $('nameField').focus(); K.player.name = v; asking = false; $('dialog').hidden = true; K.sound.start(); refresh(); });
     $('d2').hidden = $('d3').hidden = true; $('nameField').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('nameField').blur(); action(); } };
   }
+  // Balcão do seu Zé e do café
+  const MENU = { ze: [['Pastel', 8], ['Coxinha', 6], ['Chocolate quente', 7], ['Suco de uva', 5]], cafe: [['Chocolate quente', 7], ['Bolo de cenoura', 9], ['Pão de queijo', 5], ['Suco de laranja', 6]] };
+  function snacks(which = 'ze') {
+    if (state !== 'home') return; resume = 'home'; setState('pause');
+    dialog(which === 'cafe' ? 'Café Mirante' : 'Seu Zé', `<p>O que vai ser hoje${K.player.name ? ', ' + K.player.name : ''}?</p><div class="menu">${MENU[which].map(([n, p], i) => `<button data-i="${i}" ${wallet.money < p ? 'disabled' : ''}><b>${n}</b><span>${K.cash(p)}</span></button>`).join('')}</div>${wallet.money < 5 ? '<p>Você está sem dinheiro. Ganhe fazendo manobras e volte depois.</p>' : ''}`, 'Agora não', () => { $('dialog').hidden = true; setState('home'); });
+    $('d2').hidden = true; $('dbody').onclick = e => { const b = e.target.closest('.menu button'); if (!b) return; const [n, p] = MENU[which][+b.dataset.i]; if (!wallet.spend(p)) return; K.sound.cash(); $('phoneMoney').textContent = K.cash(wallet.money); $('dialog').hidden = true; setState('home'); home.ctx.sip(null, null, null, null, n + ': que delícia!'); };
+  }
   $('d1').onclick = () => action?.();
   $('d3').onclick = () => extra ? extra() : openPhone('loja');
-  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
+  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = null; target = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
   $('pause').onclick = pause;
   $('mute').onclick = () => { prefs.set('som', prefs.get('som') === 'mudo' ? 'normal' : 'mudo'); applySettings(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { film(false); pause(); } });
@@ -508,5 +569,5 @@
     wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
   });
   if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
-  K.debug = { goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { goSpot, mark, where, get fork() { return fork; }, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

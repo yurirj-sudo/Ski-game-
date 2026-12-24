@@ -28,7 +28,7 @@
   const save = () => K.store.set('carteira', data), owned = (kind, id) => id === 'padrao' || !!data.owned[kind + ':' + id];
   const current = kind => K.items[kind].find(i => i.id === data.on[kind] && owned(kind, i.id)) || K.items[kind][0];
   K.wallet = {
-    reload() { data = read(); }, get money() { return data.money; }, earn(n) { data.money += Math.round(n); save(); }, owned, current,
+    reload() { data = read(); }, get money() { return data.money; }, spend(n) { if (data.money < n) return false; data.money -= n; save(); return true; }, earn(n) { data.money += Math.round(n); save(); }, owned, current,
     // 'comprou', 'vestiu' ou 'falta'
     take(kind, id) {
       const item = K.items[kind].find(i => i.id === id); if (!item) return 'falta';

@@ -33,6 +33,8 @@
   <div class="bib"><b id="time">0,0</b><span id="flags"></span><span id="money"></span></div>
   <div id="speed"><b>0</b> km/h<span>Inclinação <i id="slope">0°</i></span></div>
   <svg id="minimap" aria-hidden="true"></svg>
+  <button id="mapBtn" class="btn light">Mapa</button>
+  <div id="goal" hidden><div><b id="goalName"></b><span id="goalHow"></span></div><button id="goalOff" aria-label="Desmarcar lugar">✕</button></div>
   <div id="big"></div>
   <p id="hint"></p>
   <button id="touchJump" class="touch">Pular</button>
@@ -46,6 +48,7 @@
   <div id="leg" hidden><b>Perna quebrada</b><span id="legText"></span><div class="bar"><i id="legBar"></i></div><button id="legSkip" class="btn light">Pular recuperação</button></div>
   <p id="homeHint"></p>
   <button id="goTo" class="btn light" aria-expanded="false">Ir para…</button><div id="rooms" hidden></div>
+  <div id="pace" role="group" aria-label="Ritmo dentro de casa"><button data-v="andar">Andar</button><button data-v="correr">Correr</button></div>
   <div id="acts"></div>
   <div id="stick" aria-label="Andar"><i></i><span>Andar</span></div>
 </div>
@@ -64,6 +67,7 @@
 <div id="toast" aria-live="polite"></div>
 <div id="corner">
   <button id="mute" class="btn light">Som ligado</button>
+  <button id="setup" class="btn light" aria-label="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
   <button id="pause" class="btn light" hidden>Pausar</button>
 </div>
 
@@ -74,14 +78,16 @@
 
 <div id="dialog" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dt">
   <h2 id="dt"></h2><div id="dbody"></div>
-  <div class="actions"><button id="d1" class="btn"></button><button id="d2" class="btn light">Voltar ao mapa</button><button id="d3" class="btn light">Loja</button></div>
+  <div class="actions"><button id="d1" class="btn"></button><button id="d2" class="btn light">Tela inicial</button><button id="d3" class="btn light">Loja</button><button id="d4" class="btn light" hidden>Configurações</button></div>
 </div></div>
 <div id="fade"></div>
 
 <script src="js/three.min.js"></script>
 <script src="js/places.js"></script>
 <script src="js/course.js"></script>
+<script src="js/spots.js"></script>
 <script src="js/shop.js"></script>
+<script src="js/save.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/rider-data.js"></script>
 <script src="js/gait-data.js"></script>

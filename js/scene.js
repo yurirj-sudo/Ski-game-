@@ -533,14 +533,14 @@
     const liftX = d => course.center(d) + course.width(d) + 9, towers = [];
     for (let d = -20; d <= course.length + 80; d += 50) towers.push(V(liftX(d), ground(liftX(d), d) + 9.5, -d));
     const tower = new T.InstancedMesh(merge([[cyl(.2, .32, 10, 8), '#7d8794', 0, -4.9], [box(4.4, .28, .3), '#7d8794', 0, .1]]), solid, towers.length);
-    towers.forEach((t, i) => tower.setMatrixAt(i, M.makeTranslation(t.x, t.y, t.z))); tower.castShadow = true; tower.frustumCulled = false; scene.add(tower);
-    for (const s of [-2, 2]) scene.add(new T.Line(new T.BufferGeometry().setFromPoints(towers.map(t => V(t.x + s, t.y, t.z))), new T.LineBasicMaterial({ color: '#2a303c' })));
+    towers.forEach((t, i) => tower.setMatrixAt(i, M.makeTranslation(t.x, t.y, t.z))); tower.castShadow = true; tower.frustumCulled = false; if (!p.trail) scene.add(tower); // trilha não tem teleférico
+    if (!p.trail) for (const s of [-2, 2]) scene.add(new T.Line(new T.BufferGeometry().setFromPoints(towers.map(t => V(t.x + s, t.y, t.z))), new T.LineBasicMaterial({ color: '#2a303c' })));
     const chairs = new T.InstancedMesh(merge([[cyl(.04, .04, 2, 5), '#30363f', 0, -1], [box(1.7, .1, .5), '#2a303a', 0, -2.1], [box(1.7, .6, .08), '#2a303a', 0, -1.8, .26]]), solid, 60);
-    chairs.frustumCulled = false; scene.add(chairs);
+    chairs.frustumCulled = false; if (!p.trail) scene.add(chairs);
     const cableAt = (u, out) => { const i = Math.min(towers.length - 2, Math.floor(u)); return out.lerpVectors(towers[i], towers[i + 1], u - i); };
 
     // Largada e chegada
-    for (const [d, text, bg] of p.free ? [[course.length, 'BASE DA MONTANHA', color]] : [[6, 'LARGADA', color], [course.length, 'CHEGADA', '#e2323f']]) {
+    for (const [d, text, bg] of p.trail ? [[course.length, SKI.spot(p.spot).arch, SKI.spot(p.spot).color]] : p.free ? [[course.length, 'BASE DA MONTANHA', color]] : [[6, 'LARGADA', color], [course.length, 'CHEGADA', '#e2323f']]) {
       const half = course.width(d) * .72, c = course.center(d), top = ground(c, d) + 6;
       for (const s of [-1, 1]) { const x = c + s * half, h = top - ground(x, d) + 1, post = new T.Mesh(cyl(.22, .22, h, 8), mat('#f4f6fa')); post.position.set(x, top - h / 2 + .5, -d); post.castShadow = true; scene.add(post); }
       const b = sign(text, bg, '#ffffff', half * 2, 1.9, Math.min(110, 1024 * 1.9 / (half * 2) * .8) * (p.free ? 1.2 : 1)); b.position.set(c, top, -d); scene.add(b);
@@ -644,7 +644,16 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
     function markGate(i, ok) { const c = gates[i].cloth; c.color.set(ok ? '#1fbf5f' : '#9aa3b2'); c.emissive.set(ok ? '#1fbf5f' : '#000000'); }
     function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { if (!m.map?.userData.keep) m.map?.dispose(); m.dispose(); } }); }
 
-    const world = { scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose, shelter: null }; return world;
+    // Caminho marcado no mapa: setas laranja na neve e, na entrada, um arco com o nome do lugar
+    const arrowMat = new T.MeshBasicMaterial({ color: '#ff5a1f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); let route = null;
+    function guide(points, arch) {
+      if (route) { scene.remove(route); route.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); }); route = null; } if (!points) return; route = new T.Group(); scene.add(route);
+      const q = []; for (const [x, d, a] of points) { const c = Math.cos(a), s = Math.sin(a), at = (u, v) => { const X = x + u * c + v * s, D = d + v * c - u * s; return [X, ground(X, D) + .06, -D]; }; for (const s of [-1, 1]) for (const tri of [[[0, 1.1], [s * 1.25, -.35], [s * 1.25, -1.15]], [[0, 1.1], [s * 1.25, -1.15], [0, .3]]]) for (const v of tri) q.push(...at(...v)); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(q, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(q.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const m = new T.Mesh(g, arrowMat); m.frustumCulled = false; route.add(m); if (!arch) return;
+      const { x, d, half, text, color } = arch, W = half + .5, top = ground(x, d) + 4.4; for (const s of [-1, 1]) { const y = ground(x + s * W, d), post = new T.Mesh(cyl(.17, .17, top - y + 1, 10), mat('#ff5a1f')); post.position.set(x + s * W, (top + y) / 2, -d); post.castShadow = true; route.add(post); }
+      const b = sign(text, color, '#ffffff', W * 2 + .4, 1.5, Math.min(150, 1500 / text.length)); b.position.set(x, top, -d); route.add(b);
+    }
+    const world = { guide, scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose, shelter: null }; return world;
   }
 
   // Peças da paisagem que a mansão reaproveita

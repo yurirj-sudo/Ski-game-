@@ -74,12 +74,13 @@
       <circle cy="${hy}" r="${head}" fill="#c98d66"/><path d="M${-head - .5} ${hy - 1}a${head + .5} ${head + .5} 0 0 1 ${head * 2 + 1} 0z" fill="${L.helmet}" stroke="#20242e" stroke-width=".8"/><path d="M1 ${hy + 1}h${head - 1}" stroke="#23407c" stroke-width="4"/></g>`;
   }
 
+  const woods = trees(), hill = peak(520, 100, 560, 800, '#f6faff', '#bdd3ee', 3);
   svg.innerHTML = `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d9fe0"/><stop offset="1" stop-color="#d6ecfa"/></linearGradient></defs>
     <rect x="-1600" y="-900" width="4200" height="1700" fill="url(#sk)"/>
     ${peak(60, 330, 420, 800, '#cfe1f4', '#a5c3e6', 4)}${peak(-420, 380, 480, 800, '#cfe1f4', '#a5c3e6', 9)}${peak(1010, 300, 460, 800, '#cfe1f4', '#a5c3e6', 6)}${peak(1500, 380, 480, 800, '#cfe1f4', '#a5c3e6', 12)}
-    ${peak(520, 100, 560, 800, '#f6faff', '#bdd3ee', 3)}
+    ${hill}
     <path d="M-1600 745Q-600 690 100 735T900 735T2600 720V2200H-1600z" fill="#eaf2fc"/>
-    ${trees()}
+    ${woods}
     <path d="M-1600 790Q-500 760 200 785T1000 782T2600 770V2200H-1600z" fill="#fff"/>
     ${chalet(150, 822, 1.1, '#a4552f')}${chalet(40, 812, 1.3, '#7d3f28')}${chalet(880, 818, 1.2, '#8d4a2c')}${chalet(985, 810, 1, '#a4552f')}${chalet(-90, 818, 1, '#a4552f')}${chalet(1120, 820, 1.35, '#7d3f28')}
     ${SKI.places.map(drawPlace).join('')}<g id="rider"></g>`;
@@ -114,5 +115,19 @@
       node(p).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(p); } });
     }
   }
-  SKI.map = { show, stand, ride, onLift, mini };
+  // ---------- mapa do celular ----------
+  const glyph = {
+    casa: 'M-11 0L0-10 11 0v10H4V3h-8v7h-7z', raio: 'M3-12L-8 2h7l-3 11L9-3H1z', coracao: 'M0 11C-16 0-10-11-4-9c3 1 4 4 4 4s1-3 4-4c6-2 12 9-4 20z', loja: 'M-11-9h22l2 7H-13zM-10 0h20v10H2V3h-6v7h-6z', xicara: 'M-10-6H6v3h5v8H5v4H-10zM6 0v2h2V0z', barraca: 'M0-11L13 10H4L0 2l-4 8h-9z', rampa: 'M-12 9C-2 9 6 4 9-8h4V9z', pista: 'M-5-11h4V11h-4zM1-9l10 5L1 1z',
+    flor: 'M0-3a4 4 0 1 1 4-4 4 4 0 1 1 1 7 4 4 0 1 1-5 5 4 4 0 1 1-5-5 4 4 0 1 1 1-7 4 4 0 0 1 4 4z',
+  };
+  const plain = SKI.places.map(p => `<path data-run="${p.id}" d="${runs[p.id]}" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round"/><path d="${runs[p.id]}" fill="none" stroke="${SKI.colors[p.color].hex}" stroke-width="8" stroke-linecap="round"/>`).join('');
+  // here = [x, y] do jogador; to = lugar marcado; open = alfinete aberto na ficha
+  function chart({ here, to, open }) {
+    const goal = to && SKI.spot(to), pin = s => { const [x, y] = s.map, on = s.id === open, k = s.piste ? .72 : 1, big = on || s.id === to ? 1.22 : 1; return `<g class="pin" data-spot="${s.id}" role="button" tabindex="0" aria-label="${s.name}" transform="translate(${x} ${y})"><circle cy="-26" r="42" fill="transparent"/><g transform="scale(${k * big})"><path d="M0 0C-5-14-26-22-26-44a26 26 0 0 1 52 0C26-22 5-14 0 0z" fill="${s.color}" stroke="${s.id === to ? '#ff5a1f' : '#fff'}" stroke-width="${s.id === to ? 8 : 5}"/><path transform="translate(0 -44) scale(1.35)" d="${glyph[s.icon]}" fill="#fff" fill-rule="evenodd"/></g></g>`; };
+    const way = here && goal ? (([x, y], [a, b]) => `<path d="M${x} ${y}Q${(x + a) / 2 + (b - y) * .18} ${(y + b) / 2 - (a - x) * .18 + 24} ${a} ${b}" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round"/><path d="M${x} ${y}Q${(x + a) / 2 + (b - y) * .18} ${(y + b) / 2 - (a - x) * .18 + 24} ${a} ${b}" fill="none" stroke="#ff5a1f" stroke-width="8" stroke-linecap="round" stroke-dasharray="4 17"/>`)(here, goal.map) : '';
+    return `<svg class="chart" viewBox="180 96 660 690" role="group" aria-label="Mapa da montanha"><rect width="1000" height="800" fill="#7db9ea"/>${hill}<path d="M0 745Q300 700 520 735T1000 725V900H0z" fill="#eaf2fc"/>${woods}${plain}${way}${[...SKI.spots].sort((a, b) => (a.id === open) - (b.id === open) || a.map[1] - b.map[1]).map(pin).join('')}${here ? `<g transform="translate(${here[0]} ${here[1]})"><circle class="you" r="16" fill="#1467cf" fill-opacity=".35"/><circle r="13" fill="#1467cf" stroke="#fff" stroke-width="6"/></g>` : ''}</svg>`;
+  }
+  const along = (id, t) => { const e = svg.querySelector(`[data-id="${id}"] path`), p = e.getPointAtLength(e.getTotalLength() * SKI.clamp(t, 0, 1)); return [p.x, p.y]; };
+  const badge = s => `<svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="20" fill="${s.color}"/><path d="${glyph[s.icon]}" fill="#fff" fill-rule="evenodd"/></svg>`;
+  SKI.map = { chart, along, badge, show, stand, ride, onLift, mini };
 })();

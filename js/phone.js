@@ -1,12 +1,13 @@
 // Celular do jogador: câmera, galeria, ligações e loja. Conversa com o jogo só pelo que recebe em init().
 (() => {
   const K = SKI, root = document.getElementById('phone'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  let game, open = false, tab = 'esqui', call = null, timer = 0, player = 0, shot = null, fell = false;
+  let game, open = false, tab = 'esqui', call = null, timer = 0, player = 0, shot = null, fell = false, pin = null;
   const photos = K.store.get('fotos', []), videos = []; // fotos ficam guardadas; vídeos duram enquanto o jogo estiver aberto
   const icon = {
     camera: '<path d="M7 14h7l3-5h14l3 5h7v24H7z"/><circle cx="24" cy="25" r="8" fill="none" stroke="var(--a)" stroke-width="4"/>',
     galeria: '<path d="M6 9h36v30H6z"/><path d="M10 35l10-13 7 8 4-5 7 10z" fill="var(--a)"/><circle cx="33" cy="17" r="3.5" fill="var(--a)"/>',
     ligar: '<path d="M13 6l8 2 2 9-5 4c2 5 5 8 9 10l5-5 9 3 1 8c-1 4-4 6-8 5C19 39 9 28 8 13c0-4 2-6 5-7z"/>',
+    mapa: '<path d="M5 11l12-5 14 5 12-5v31l-12 5-14-5-12 5z"/><path d="M17 6v31M31 11v31" stroke="var(--a)" stroke-width="3"/>',
     loja: '<path d="M9 17h30l3 25H6z"/><path d="M16 21v-6a8 8 0 0 1 16 0v6" fill="none" stroke="#fff" stroke-width="4"/>',
   };
 
@@ -40,8 +41,14 @@
   }
   const show = {
     home() {
-      const apps = [['camera', 'Câmera', '#3b4658'], ['galeria', 'Fotos', '#d98a12'], ['ligar', 'Ligar', '#1c8a5a'], ['loja', 'Loja', '#ff5a1f']];
+      const apps = [['mapa', 'Mapa', '#1467cf'], ['camera', 'Câmera', '#3b4658'], ['galeria', 'Fotos', '#d98a12'], ['ligar', 'Ligar', '#1c8a5a'], ['loja', 'Loja', '#ff5a1f']];
       screen('home', `<div class="apps">${apps.map(([id, n, c]) => `<button data-go="${id}"><svg viewBox="0 0 48 48" style="--a:${c};background:${c}" fill="#fff" aria-hidden="true">${icon[id]}</svg>${n}</button>`).join('')}</div>`);
+    },
+    // Mapa: toque num lugar, marque e siga as setas
+    mapa() {
+      const c = game.where(), s = pin && K.spot(pin), to = c.to && K.spot(c.to);
+      const row = s => `<button class="row" data-spot="${s.id}">${K.map.badge(s)}<span>${s.name}${s.id === c.to ? '<small>Marcado</small>' : s.id === c.at ? '<small>Você está aqui</small>' : ''}</span></button>`;
+      screen('atlas', `${K.map.chart({ here: c.here, to: c.to, open: pin })}<div class="card">${s ? `<div class="spot">${K.map.badge(s)}<div><b>${s.name}</b><span>${s.note}</span></div></div>${s.id === c.at ? '<p>Você já está aqui.</p>' : s.id === c.to ? '<button class="btn light" data-mark="">Desmarcar</button>' : `<button class="btn" data-mark="${s.id}">${c.now ? 'Ir para lá' : 'Marcar e ir esquiando'}</button>`}<button class="btn light" data-spot="">Ver todos os lugares</button>` : `<h2>${to ? 'Indo para: ' + to.name : 'Para onde você quer ir?'}</h2>${to ? '<button class="btn light" data-mark="">Desmarcar</button>' : ''}${K.spots.map(row).join('')}`}</div>`);
     },
     camera() {
       if (!game.canShoot()) return screen('empty', '<h2>Câmera</h2><p>A câmera funciona na pista. Comece uma descida e abra o celular lá em cima.</p>');
@@ -90,9 +97,12 @@
     timer = setInterval(() => { if (++rings < 2) return K.sound.ring(); clearInterval(timer); if (!call) return; call.state = 'falando'; const hi = p.hello(game.context()); call.said.push([0, hi]); draw(); speak(hi, p.pitch); }, 1000);
   }
 
+  root.addEventListener('keydown', e => { const p = e.target.closest?.('.pin'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pin = p.dataset.spot; show.mapa(); } });
   root.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) { if (e.target === root && !root.classList.contains('shooting')) game.close(); return; }
+    const b = e.target.closest('button, .pin'); if (!b) { if (e.target === root && !root.classList.contains('shooting')) game.close(); return; }
     const d = b.dataset;
+    if (d.spot !== undefined) { pin = d.spot || null; show.mapa(); return; }
+    if (d.mark !== undefined) { pin = null; K.sound.gate(); if (game.mark(d.mark || null) !== 'fechou' && open) show.mapa(); return; }
     if (d.go) {
       if (d.go === 'foto') return takePhoto(); if (d.go === 'filmar') return game.record(); if (d.go === 'fechar') return game.close();
       hush(); game.aim(null); shot = null; show[d.go === 'desligar' ? 'ligar' : d.go]();
@@ -108,7 +118,7 @@
 
   K.phone = {
     init(g) { game = g; }, get isOpen() { return open; }, news(what) { if (what === 'tombo') fell = true; },
-    open(app) { open = true; tab = game.context().gear; root.hidden = false; show[app](); root.querySelector('button').focus({ preventScroll: true }); },
+    open(app) { open = true; pin = null; tab = game.context().gear; root.hidden = false; show[app](); root.querySelector('button').focus({ preventScroll: true }); },
     hide() { open = false; hush(); shot = null; root.hidden = true; root.innerHTML = ''; },
     addVideo(frames, fps) { videos.push({ frames, fps }); while (videos.length > 3) videos.shift().frames.forEach(u => u && URL.revokeObjectURL(u)); },
   };

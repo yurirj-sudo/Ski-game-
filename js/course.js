@@ -41,7 +41,7 @@
     // Desenrola os trechos de metro em metro, suaviza as emendas e soma direção e declive
     const BEFORE = 90, N = Math.round(BEFORE + L + 280), tables = [1, 2, 3].map(k => {
       let v = new Float64Array(N), i = 0;
-      const at = d => { let e = 0; for (const t of place.path) { e += t[0]; if (d < e) return t[k]; } return k === 1 ? 0 : k === 3 ? 0.35 : place.path.at(-1)[k]; };
+      const at = d => { let e = 0; for (const t of place.path) { e += t[0]; if (d < e) return t[k]; } return k === 1 ? 0 : k === 3 ? (place.trail ? 0 : 0.35) : place.path.at(-1)[k]; };
       for (; i < N; i++) v[i] = at(i - BEFORE);
       for (const half of [16, 14]) {
         const sum = new Float64Array(N + 1); for (i = 0; i < N; i++) sum[i + 1] = sum[i] + v[i];
@@ -115,6 +115,7 @@
         const d = -50 + rnd() * (L + 190), s = rnd() < 0.5 ? -1 : 1;
         const x = center(d) + s * (width(d) + 2.5 + Math.pow(rnd(), 1.4) * 62);
         if (d < 30 && Math.abs(x) < 30) continue;
+        if (place.trail && d > L - 25 && d < L + 75 && Math.abs(x - center(d)) < 40) continue; // terreno da casa
         if (s > 0 && Math.abs(x - center(d) - width(d) - 9) < 3.5) continue; // corredor do teleférico
         scenery.push({ kind, x, d, ...KINDS[kind], size: 0.8 + rnd() * 0.8, turn: rnd() * 6.28 });
       }
@@ -210,7 +211,7 @@
     const flying = s.air > 0 && !s.onRamp;
     const push = clamp(input.steer || 0, -1, 1), steer = s.finished || Math.abs(push) < 0.04 ? 0 : push;
     const bend = course.bend(s.d + s.speed * 0.42); // sem comando, os esquis acompanham a pista em vez de seguir reto para fora dela
-    s.brake = s.finished ? s.d > course.length + 12 : !!input.brake;
+    s.brake = s.finished ? s.d > course.length + (p.trail ? 0 : 12) : !!input.brake;
     s.straight = steer || s.brake ? 0 : s.straight + dt;
     s.tuck = s.straight > 0.6 && s.speed > 14;
     s.push = input.push && !s.finished && !flying && s.speed < 10 && !s.brake ? s.push + dt : 0;

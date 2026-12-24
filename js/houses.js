@@ -54,7 +54,7 @@
     F.firepit(H, 6.8, 2); F.lounger(H, 9.2, 2, P, { color: '#33373d' }); F.lounger(H, 11, 2, P, { color: '#33373d' }); H.spotsLight([[-12, 6], [-6, 6], [0, 6], [-6, 11], [0, 11], [-11, 15], [-3, 16], [2, 18], [8, 6], [12, 6], [8, 11], [13, 14.5]]);
     // Andar de cima: quartos e, sobre a garagem, o terraço
     H.level(1); H.floor(-15, 7, 5.5, 20.3, plank, [[-14.7, 11.6, -13.1, 17.4]]); H.floor(5.5, 3.6, 15.2, 20.3, deck); H.wall(-15, 7, -15, 20.2, brick, [], .3); H.wall(-15, 20.25, 5.5, 20.25, brick, [{ at: -9, w: 4, h: 1.6, y: .9, kind: 'janela' }, { at: 1, w: 4, h: 1.6, y: .9, kind: 'janela' }], .3); H.glass(-15, 7, 5.5, 7, steel, 1.5); H.wall(5.5, 7, 5.5, 20.2, red, [{ at: 11, w: 1.6 }], .3);
-    H.wall(-6, 7.1, -6, 20.2, m.charcoal, [{ at: 9.4, w: 1.4 }]); H.wall(-6, 14, 5.5, 14, m.charcoal, [{ at: 3.6, w: 1.4 }]); H.room('Quarto do Léo', -2, 12.6); H.room('Mezanino', -9, 9.4); H.room('Estúdio de música', 1.6, 16.6); H.room('Terraço', 9, 11);
+    H.wall(-6, 7.1, -6, 20.2, m.charcoal, [{ at: 9.4, w: 1.4 }]); H.wall(-6, 14, 5.5, 14, m.charcoal, [{ at: 3.6, w: 1.4 }]); H.room('Quarto do Léo', -2.7, 12.5); H.room('Mezanino', -9, 9.4); H.room('Estúdio de música', 1.6, 16.6); H.room('Terraço', 9, 11);
     F.bed(H, -1.2, 12.6, P, { w: 2, quilt: ['#23262d', '#2c3038'], throwC: '#a62b2b' }); F.desk(H, 4.4, 8.6, -H2, { w: 1.8, screens: 2, glow: '#ff3d3d' }); F.closet(H, -4.6, 13.6, P, { w: 2, M: steel }); F.rug(H, -1.2, 10.4, 3.6, 3, '#2a2c33', 'rgba(255,80,80,.4)');
     F.sofa(H, -8.8, 12.8, P, { w: 2.6, color: ['#3a4150', '#343b49'], accent: ['#e0b021'] }); F.foosball(H, -9.4, 16.8, 0); F.shelf(H, -6.25, 17.4, -H2, { w: 2.4 }); F.lamp(H, -12, 8.4); F.arcade(H, -11, 19.7, P, 'cobrinha');
     F.dj(H, 0, 19.2, P); F.guitar(H, -5.6, 16, H2, '#1f56b0'); F.guitar(H, -5.6, 17, H2, '#f1e9d8'); F.sofa(H, 3.2, 17.6, -H2, { w: 2, color: ['#a62b2b', '#982626'], accent: [] }); F.neon(H, 0, 20.08, P, 'STUDIO', '#7b5cff', 2.3, 2);
@@ -110,8 +110,8 @@
     H.room('Balcão', 0, 9.8); H.room('Equipamentos', 4.4, 10.6); H.room('Mesinhas', -5.2, 7.4); H.room('Lá fora', 0, 1.6);
     F.counter(H, 0, 11, P, { w: 3.6, act: c => c.hooks.snacks() }); F.person(H, 0, 12.2, P, 'ze'); for (const x of [-3, -1, 1, 3]) F.goods(H, x, 13.9, P, { w: 1.95 }); F.goods(H, -7.7, 11, H2, { w: 2.4 }); F.goods(H, 7.7, 11.6, -H2, { w: 2.2 });
     H.item(5.2, 12.75, P, I => { I.spot(0, .9, 'Ver equipamentos da loja', c => c.hooks.shop(), { r: 1.7, at: [0, 1.4, 0], free: false }); K.items.esqui.slice(1, 4).forEach((s, i) => { for (const e of [-.055, .055]) { const o = K.carry.ski(H.hard, m.black, s.look.skis, s.look.stripe, 1.6); o.position.set(-.9 + i * .4 + e, .05, 0); I.G.add(o); } }); K.items.snowboard.slice(1, 4).forEach((s, i) => { const o = K.carry.board(H.hard, m.black, s.look.board, s.look.boardTop); o.position.set(.3 + i * .4, .05, 0); I.G.add(o); }); I.B(2.6, .08, .3, dark, 0, .03, 0); I.B(2.6, .06, .06, dark, 0, 1.2, -.1); I.thing(-1.3, -.2, 1.3, .25, 1); });
-    F.cabinTable(H, -5.2, 6); F.cabinTable(H, -5.2, 9.2); F.cabinTable(H, 5.2, 6.2); F.fireplace(H, 7.55, 8.7, -H2, { M: rock, w: .9, bench: rock }); F.cat(H, 2.8, 8.4, P, '#d98a4c'); for (const [x, z] of [[-5.2, 6], [-5.2, 9.2], [5.2, 6.2], [0, 10.6]]) F.pendant(H, x, z, .13, 1.95); F.rug(H, 0, 7, 2.4, 3, '#8a3a30', 'rgba(240,220,180,.6)');
-    F.sign(H, 0, 3.7, P, 'Lojinha do Seu Zé', { w: 5.4, h: .85, y: 3.35 }); H.gable(-9, 2.6, 9, 15.6, 2.9, 3.2, log, dark); H.ceiling(-8, 4, 8, 14.2, pine, .06); F.cabinTable(H, -5.6, 1.9); F.firepit(H, 5.6, 1.9); H.B(.9, 4.4, .9, rock, 7.4, 4.6, 8.7);
+    F.cabinTable(H, -5.2, 6); F.cabinTable(H, -5.2, 9.2); F.cabinTable(H, 5.2, 6.2); F.fireplace(H, 7.55, 8.7, -H2, { M: rock, w: .9, bench: rock }); F.cat(H, 2.8, 8.4, P, '#d98a4c'); for (const [x, z] of [[-5.2, 6], [-5.2, 9.2], [5.2, 6.2]]) F.pendant(H, x, z, .13, 1.95); F.rug(H, 0, 7, 2.4, 3, '#8a3a30', 'rgba(240,220,180,.6)');
+    F.sign(H, 0, 2.35, P, 'Lojinha do Seu Zé', { w: 5.4, h: .9, y: 3.35 }); H.gable(-9, 2.6, 9, 15.6, 2.9, 3.2, log, dark); H.ceiling(-8, 4, 8, 14.2, pine, .06); F.cabinTable(H, -5.6, 1.9); F.firepit(H, 5.6, 1.9); H.B(.9, 4.4, .9, rock, 7.4, 4.6, 8.7);
     return H.done({ start: [0, 6] });
   }
 
@@ -124,5 +124,17 @@
     F.telescope(H, 7.4, 1.4, P); F.telescope(H, -7.4, 1.4, P); F.lounger(H, 9.6, 2, P); F.lounger(H, -9.6, 2, P); F.firepit(H, -4.8, 2.2); H.rail(-11.9, .1, -4.6, .1); H.rail(4.6, .1, 11.9, .1); H.roof(-11, 2, 11, 15, 3.4, green, .4); H.quiet(H.B(21.8, .04, .06, H.glow('#ffd58a', 1.6), 0, 3.38, 2.02)); H.spotsLight([[-6, 7.6], [0, 7], [6, 7.6], [-3, 10], [3, 10]]);
     return H.done({ start: [0, 6] });
   }
-  K.houses = { minha, leo, bia, pais, ze, cafe };
+  // ---------- acampamento: tudo a céu aberto ----------
+  function acampamento(world) {
+    const H = K.builder(world, { seed: 52, tops: [0] }), m = H.m, deck = H.map(H.wood('#7a5638', 6, .5, true), .8), rock = H.map(H.stones('#8d867b'), .95);
+    H.entry(-11, 11, deck, rock); H.B(22, .14, 13, deck, 0, -.09, 10.6); H.room('Fogueira', 1.6, 6.2); H.room('Barracas', -4, 9.2); H.room('Mirante das estrelas', 6.6, 2.4);
+    F.firepit(H, 0, 8.2); F.logSeat(H, 0, 6.3, 0); F.logSeat(H, 0, 10.1, P); F.logSeat(H, -2, 8.2, H2); F.logSeat(H, 2, 8.2, -H2);
+    F.tent(H, -7, 7, H2, '#d8702c'); F.tent(H, -7, 11.4, H2, '#2f7f9a'); F.tent(H, 7, 9, -H2, '#c2a02c'); F.tent(H, 7, 13.2, -H2, '#7a3b8c'); F.cabinTable(H, 0, 13.6); F.telescope(H, 7.2, 1.6, P); F.telescope(H, -7.2, 1.6, P); F.xmas(H, -2.6, 15, 1.1); F.guitar(H, 3.6, 11.3, -H2, '#b98a5c'); F.dog(H, 3.2, 6.4, P);
+    for (const x of [-10.6, 10.6]) for (const z of [4.4, 16.6]) H.B(.12, 2.8, .12, m.black, x, 1.4, z); const bulbs = []; for (const [a, b, c, d] of [[-10.6, 4.4, 10.6, 4.4], [-10.6, 16.6, 10.6, 16.6], [-10.6, 4.4, 10.6, 16.6], [10.6, 4.4, -10.6, 16.6]]) for (let i = 0; i <= 14; i++) { const u = i / 14; bulbs.push([a + (c - a) * u, 2.75 - Math.sin(u * P) * .5, b + (d - b) * u]); } K.parts.many(H.root, new THREE.SphereGeometry(.05, 8, 6), H.glow('#ffd58a', 2.2), bulbs).castShadow = false;
+    H.rail(-11, 17, 11, 17); H.rail(-11, 4.2, -11, 17); H.rail(11, 4.2, 11, 17); H.solid(-11.1, 4.1, -10.9, 17, true); H.solid(10.9, 4.1, 11.1, 17, true); H.solid(-11, 16.9, 11, 17.1, true);
+    return H.done({ start: [0, 5], outside: true });
+  }
+  // Suporte de equipamento na entrada de todas; na mansão fica do lado de dentro, sem mexer na saída
+  const door = (f, x = -3, z = 3.45, a = P) => w => { const done = K.builder; K.builder = (...o) => { const H = done(...o), end = H.done; H.done = e => { H.level(0); F.rack(H, x, z, a); return end(e); }; return H; }; try { return f(w); } finally { K.builder = done; } };
+  K.houses = { minha: door(minha, -3.55, 6.2, H2), leo: door(leo), bia: door(bia), pais: door(pais), ze: door(ze), cafe: door(cafe, -3), acampamento: door(acampamento) };
 })();

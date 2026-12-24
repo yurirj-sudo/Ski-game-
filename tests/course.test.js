@@ -114,3 +114,14 @@ test('pista privada vazia, pista cheia com gente que não atravessa obstáculo',
     assert.ok(hits < 12, p.id + ' ' + hits);
   }
 });
+
+test('cada lugar do mapa tem alfinete, trilha plana no fim e entrada livre na montanha', () => {
+  require('../js/spots.js'); const K = globalThis.SKI;
+  assert.ok(K.spots.length >= 12);
+  for (const s of K.spots) {
+    assert.equal(K.spot(s.id), s); if (s.piste) continue; const c = K.makeCourse(s.trail, null), L = c.length;
+    assert.equal(s.trail.spot, s.id); assert.ok(L > 450 && L < 1000, s.id); assert.ok(Math.abs(c.height(c.center(L), L) - c.height(c.center(L + 60), L + 60)) < .4, s.id + ' termina no plano');
+    assert.ok(!c.obstacles.some(o => o.d > L - 5) && !c.scenery.some(o => o.d > L - 20 && o.d < L + 70 && Math.abs(o.x - c.center(o.d)) < 30), s.id + ' tem terreno limpo');
+  }
+  for (const home of [K.mountain, K.spot('leo').home, K.spot('pais').home]) { const c = K.makeCourse(home, true), f = K.findFork(c, 0, 0, 1); assert.ok(f && f.d < 380, home.id); assert.ok(c.near(f.d).every(o => Math.hypot(o.x - f.x, o.d - f.d) > 3)); }
+});
