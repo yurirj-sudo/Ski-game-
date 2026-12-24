@@ -54,7 +54,7 @@
       S.foot[i].set(s * .105 * u, r.sole, (i ? -.03 : 0) * u); S.knee[i].set(s * .1, 0, -1); r.turnTo(S.sole[i], 0, -s * .2);
       hang(S, i, s, .075 * u, (-.5 + Math.sin(k * 1.5) * .004) * u, -.05 * u); S.elbow[i].set(s * .45, -.25, 1);
       if (M) {
-        const only = cast && i ? .4 : 1; S.foot[i].lerp(vm.set(M[o] * r.LEG, r.sole + M[o + 1] * r.LEG * mix(1, g.amp, .7) * only + (only < 1 ? .05 * u : 0), M[o + 2] * r.LEG * g.amp * only), w); if (only === 1) turn(S.sole[i], o + 3); S.knee[i].lerp(vm.set(M[o + 7], M[o + 8], M[o + 9]).multiplyScalar(8), w); if (S.knee[i].z > -.05) S.knee[i].z = -.05;
+        const only = cast && i ? .4 : 1; S.foot[i].lerp(vm.set(M[o] * r.LEG, r.sole + M[o + 1] * r.LEG * mix(1, g.amp, .7) * mix(.86, 1, g.run) * only + (only < 1 ? .05 * u : 0), M[o + 2] * r.LEG * g.amp * only), w); if (only === 1) turn(S.sole[i], o + 3); S.knee[i].lerp(vm.set(M[o + 7], M[o + 8], M[o + 9]).multiplyScalar(8), w); if (S.knee[i].z > -.05) S.knee[i].z = -.05;
         S.hand[i].lerp(vm.set(M[o + 10] * arm + s * .025 * u, M[o + 11] * arm, M[o + 12] * arm * mix(.7, 1, g.amp)), w); S.elbow[i].lerp(vm.set(M[o + 13] + s * .02, M[o + 14], M[o + 15] + .03).multiplyScalar(8), w);
       }
       if (floor) { const h = floor(r, S.foot[i]); S.foot[i].y += h; low = Math.min(low, h); }
