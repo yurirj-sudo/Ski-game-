@@ -50,6 +50,13 @@
     $('pause').hidden = !['count', 'run', 'home', 'moto'].includes(s); $('mapBtn').hidden = !['count', 'run', 'moto'].includes(s); $('setup').hidden = s !== 'map';
     $('skip').hidden = s !== 'lift';
   }
+  // Léo e Bia: chegam depois do convite e acompanham em qualquer lugar
+  const crew = K.makeCrew({
+    say(id, text, pitch) { if (state === 'phone' || state === 'pause') return; toast(`${K.friends[id].short}: ${text}`); if (prefs.num('voz') && !(clock - spoke.t < 3 && clock >= spoke.t)) K.speak(text, pitch); },
+    arrived(id, mode) { K.phone.receive(id, mode === 'casa' ? 'Cheguei! Tô aqui fora, na varanda' : 'Cheguei! Tô do seu lado', true); if (home) home.refresh(); },
+  });
+  const joinSnow = () => crew.enter({ world, course, run, mode: 'neve' }), LIVE = ['run', 'home', 'moto', 'count', 'end', 'phone'], DECK = [[-2.5, .9], [2.5, .9]];
+  const joinHome = () => crew.enter({ world, course, run, mode: 'casa', deck: DECK, up: home.house.up, at: () => home?.pos || { x: 0, z: -9, l: 0 } });
   let skip = null, home = null, house = null;
   const stick = { x: 0, y: 0 }, knob = () => { $('stick').firstElementChild.style.transform = `translate(${stick.x * 44}px,${-stick.y * 44}px)`; };
   function goUp() {
@@ -92,6 +99,8 @@
   let clock = 0, wait = 0, acc = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
   const waist = new THREE.Vector3(), cam = new THREE.Vector3(), goal = new THREE.Vector3();
 
+  // Conversa cara a cara: cumprimenta e depois puxa assunto
+  const met = {}, chatHere = id => { const f = K.friends[id], n = met[id] = (met[id] || 0) + 1; if (n === 1 || !K.chat.people[id]) return toast(f.hi?.(K.player.name) || f.name); const t = K.chat.reply(id, ['tudo bem?', 'conta uma piada', 'natal', 'manobra', 'pista', 'fome'][(n - 2) % 6], { status: 'aqui', name: K.player.name }).text; toast(`${id === 'leo' || id === 'bia' ? f.short : f.name}: ${t}`); if (prefs.num('voz')) K.speak(t, { leo: 1.1, bia: 1.4, mae: 1.25, pai: .75 }[id]); };
   const no3D = () => { setState('end'); $('hud').hidden = true; dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload()); };
   function startRun() {
     if (!renderer) return no3D();
@@ -101,7 +110,7 @@
     touchy();
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
     $('hint').style.opacity = 1; $('hint').hidden = false;
-    if (target) join(K.spot(target)); setState('count'); placeCamera(1, true); hud();
+    if (target) join(K.spot(target)); joinSnow(); setState('count'); placeCamera(1, true); hud();
   }
   function touchy() { if (matchMedia('(pointer:coarse)').matches) body.classList.add('is-touch'); }
   // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
@@ -126,7 +135,7 @@
   }
   let earned = 0;
   function pay(n) { const v = Math.round(n * WORTH[place.color]); if (v > 0) { earned += v; wallet.earn(v); K.sound.cash(); } return v; }
-  function toast(text) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = 'show'; }
+  function toast(text) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = text.length > 20 ? 'show long' : 'show'; }
 
   function handle(events) {
     for (const e of events) {
@@ -135,7 +144,7 @@
       else if (e.type === 'trick') { K.sound.trick(); }
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); gateDots[e.gate.index].setAttribute('fill', '#c3ccd8'); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
-      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(place.free ? 'Belo salto!' : `Belo salto! −${K.JUMP_BONUS} s`); } }
+      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { if (e.names.length > 1 || Math.random() < .5) setTimeout(() => { if (state === 'run') crew.cheer('manobra'); }, 1400); K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(place.free ? 'Belo salto!' : `Belo salto! −${K.JUMP_BONUS} s`); } }
       else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY + ({ skier: 5, trick: 8 }[e.kind] || 0) && !run.rescued) { run.rescued = true; run.down += 3; storyAt = clock + run.fall.time + .7; }
         dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
       else if (e.type === 'bounce') { K.sound.bump(e.speed / 30); shake = Math.max(shake, .15); world.puff(run.x, y + .1, -run.d, Math.sin(run.travel) * e.speed * .5, 2.2, -e.speed * .5, 40, 3.4, .55, 1.2); }
@@ -241,7 +250,7 @@
   // ---------- resgate ----------
   function startStory() {
     storyAt = 0; setState('rescue'); K.sound.quiet(); keys.clear(); touches.clear(); $('toast').className = ''; $('fade').classList.remove('on');
-    rider.root.visible = false; for (const k of kit) k.o.visible = false; [...world.others, ...world.crowd].forEach(o => o.root.visible = false);
+    crew.enter(null); rider.root.visible = false; for (const k of kit) k.o.visible = false; [...world.others, ...world.crowd].forEach(o => o.root.visible = false);
     story = K.makeRescue({ world, course, run, who: pick.who, gear: pick.gear, outfit: wallet.look(pick.who, pick.gear) }, {
       onCaption: text => $('caption').textContent = text, onPart: i => $('fade').classList.toggle('on', i < 0), onEnd: endStory,
     });
@@ -323,7 +332,7 @@
   function mount() { const h = home; h.hide(true); if (h.gear) pick.gear = h.gear; parked = h; home = null; startMoto({ x: PARK[0], d: -PARK[1], dir: -.5 }); $('hint').textContent = body.classList.contains('is-touch') ? 'Empurre o controle para a frente para acelerar e para os lados para virar' : '↑ acelera, ↓ freia e dá ré, ← → viram'; $('hint').style.opacity = 1; }
   function startMoto(at) {
     bike ||= K.makeMoto(world.env, MOTO[spotNow?.id] || '#ff5a1f'); rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; }); world.allAround = true; keys.clear(); touches.clear(); $('pushBtn').hidden = true; $('hud').style.setProperty('--c', K.colors[place.color].hex);
-    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
+    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); crew.enter({ world, course, run, mode: 'moto', at: () => ride.s }); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
   }
   // Perto de casa, desmontar volta a andar a pé; longe, calça o equipamento e desce esquiando
   let offButtons = '';
@@ -334,12 +343,12 @@
   function dismount() {
     const { x, d, dir } = ride.s; ride.end(); ride = null; world.allAround = false; home = parked; parked = null; const [x0, z0, x1, z1] = home.house.box, spot = home.house.spots.find(s => s.do === mount);
     const px0 = K.clamp(x, x0 + 1, x1 - 1), px = Math.abs(px0) < 4.6 ? 4.6 * (px0 < 0 ? -1 : 1) : px0, pz = K.clamp(-d, z0 + 1.5, -2.2); bike.root.position.x = px; bike.root.position.z = pz; bike.root.position.y = world.ground(px, -pz); const b = spot.box; Object.assign(b, [px - .75, pz - 1.1, px + .75, pz + 1.1]); const s = px > 0 ? -1 : 1; Object.assign(spot, { x: px + s * 1.25, z: pz }); home.moveMark(spot, [px, bike.root.position.y + 1, pz]);
-    home.pos.set(px + s * 1.3, 0, pz); home.hide(false); setState('home'); home.refresh(); home.step(1 / 60, stick, camera, true);
+    home.pos.set(px + s * 1.3, 0, pz); joinHome(); home.hide(false); setState('home'); home.refresh(); home.step(1 / 60, stick, camera, true);
   }
   function skiFromMoto() { const { x, d } = ride.s; ride.end(); ride = null; world.allAround = false; bike = null; if (parked) { parked.sleep(); house = parked.group; parked = null; } const room = q => Math.min(9, ...[2, 7, 12, 18].flatMap(k => course.near(d + k).map(o => Math.abs(o.d - d - k) < 6 ? Math.abs(o.x - q) - o.r : 9))), side = [1.4, -1.4, 2.6, -2.6].sort((a, b) => room(x + b) - room(x + a))[0]; hitSnow(pick.gear, x + side, d + .5); } // do lado mais livre
   function motoStep(dt) {
     const k = n => keys.has(n) ? 1 : 0, s = ride.s, over = place.trail && s.d > course.length + 4, input = over ? { steer: 0, gas: s.speed > .4 ? -1 : 0 } : { steer: K.clamp(stick.x + k('right') - k('left'), -1, 1), gas: K.clamp(stick.y * 1.25 + k('up') - k('down'), -1, 1) };
-    ride.step(dt, input, camera); Object.assign(run, { x: s.x, d: s.d, speed: Math.abs(s.speed), travel: s.dir, heading: s.dir }); if (s.speed > 6) $('hint').style.opacity = 0; hud(); if (state !== 'moto' || crossing) return; motoActs(); if (parked) house = null, parked.group.visible = s.d < 230; seeFacade(s.d);
+    ride.step(dt, input, camera); crew.step(dt, clock); Object.assign(run, { x: s.x, d: s.d, speed: Math.abs(s.speed), travel: s.dir, heading: s.dir }); if (s.speed > 6) $('hint').style.opacity = 0; hud(); if (state !== 'moto' || crossing) return; motoActs(); if (parked) house = null, parked.group.visible = s.d < 230; seeFacade(s.d);
     world.update(dt, clock, camera, ride.moto.root.position); if (over && s.speed < .6) { ride.end(); ride = null; bike = null; finish(true); }
   }
   function goSpot(s, speed = 0) {
@@ -371,15 +380,15 @@
     K.sound.start(); setState('travel'); $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on'); keys.clear(); touches.clear(); touchy();
     setTimeout(() => {
       story?.end(); story = null; storyAt = 0; shot = null; ride?.end(); ride = parked = bike = null; spotNow = at; place = at.home; if (target === at.id) target = null; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
-      run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
-      const built = K.houses[at.house](world); K.village(built, world, at.id); solids(K.chalets(at.id).map(([x, z]) => [x, -z])); parkMoto(built, at.id); { const q = built.spots.at(-1); q.box = built.levels[0].things.at(-1); }
+      crew.enter(null); crew.visit(at.id); run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
+      const built = K.houses[at.house](world); K.village(built, world, at.id); solids(K.chalets(at.id).map(([x, z]) => [x, -z])); DECK.forEach(([x, z], i) => { const id = ['leo', 'bia'][i]; built.spots.push({ x, z: z - .9, l: 0, r: 1.8, name: 'Conversar com ' + K.friends[id].short, at: [x, 1.9, z], free: false, when: () => K.party.has(id), do: c => c.hooks.talk(id) }); }); parkMoto(built, at.id); { const q = built.spots.at(-1); q.box = built.levels[0].things.at(-1); }
       home = K.makeVisit({ world, house: built, who: pick.who, hurt, ...(arrive ? { gear: arrive === 'moto' ? null : pick.gear, at: [0, -1.9, 0, Math.PI] } : {}) }, {
-        running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].hi?.(K.player.name) || K.friends[id].name), snacks, onNight: v => { $('night').style.opacity = v * .78; },
+        running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: chatHere, snacks, onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
-      const [bx, , bX, bZ] = home.house.inner || home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); if (target) join(K.spot(target)); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.inner || home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); joinHome(); if (target) join(K.spot(target)); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
     }, 430);
   }
   // Sinuca e fliperama: a casa espera enquanto a partida corre
@@ -405,18 +414,18 @@
     run = fresh(); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
     rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
-    setState('run'); placeCamera(1, true); hud();
+    joinSnow(); setState('run'); placeCamera(1, true); hud();
   }
   let walked = 0; // tempo andando, para esconder a dica
 
   function step(dt) {
-    clock += dt;
+    clock += dt; crew.pump(LIVE.includes(state) && !crossing);
     if (state === 'rescue') { story.step(dt, camera.aspect); return; }
     if (state === 'moto') { motoStep(dt); return; }
     if (state === 'jogo') { match.step(dt, camera); if (match) world.update(dt, clock, camera, home.pos); return; }
     if (state === 'home') {
       const k = n => keys.has(n) ? 1 : 0, s = { x: K.clamp(stick.x + k('right') - k('left'), -1, 1), y: K.clamp(stick.y + k('up') - k('down'), -1, 1) };
-      home.step(dt, s, camera); if (state !== 'home') return; if (s.x || s.y || home.walking) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
+      home.step(dt, s, camera); if (state !== 'home') return; crew.step(dt, clock); if (s.x || s.y || home.walking) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
     }
     if (storyAt && clock >= storyAt && state === 'run') { startStory(); story.step(dt, camera.aspect); return; }
     if (state === 'count') {
@@ -438,7 +447,7 @@
       if (state === 'run') hud();
     }
     if (state !== 'pause' && state !== 'phone') {
-      drawRider(dt);
+      drawRider(dt); crew.step(dt, clock);
       run.skiers.forEach((k, i) => {
         const o = world.others[i], y = world.ground(k.x, k.d); o.root.visible = Math.abs(k.d - run.d) < 260; if (!o.root.visible) return;
         o.root.position.set(k.x, y, -k.d); o.root.rotation.order = 'ZXY'; o.root.rotation.set(Math.atan2(world.ground(k.x, k.d + .6) - world.ground(k.x, k.d - .6), 1.2), -k.heading, 0);
@@ -481,7 +490,7 @@
   K.phone.init({
     context: () => ({ screen: phoneFrom, place, run, who: pick.who, gear: pick.gear, earned, money: wallet.money }),
     canShoot: () => phoneFrom !== 'map' && !!world,
-    aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
+    crew, toast, aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
     snap: rect => { render(); return grab(rect, 640).toDataURL('image/jpeg', .84); },
     where, mark, changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
     close: () => closePhone(),
@@ -575,7 +584,7 @@
   }
   $('d1').onclick = () => action?.();
   $('d3').onclick = () => extra ? extra() : openPhone('loja');
-  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = parked = ride = null; target = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
+  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; crew.enter(null); home = parked = ride = null; target = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
   $('pause').onclick = pause;
   $('mute').onclick = () => { prefs.set('som', prefs.get('som') === 'mudo' ? 'normal' : 'mudo'); applySettings(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { film(false); pause(); } });
@@ -637,5 +646,5 @@
     wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
   });
   if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
-  K.debug = { get ride() { return ride; }, goSpot, mark, where, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { crew, get world() { return world; }, get ride() { return ride; }, goSpot, mark, where, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

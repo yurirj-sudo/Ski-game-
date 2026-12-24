@@ -4,15 +4,18 @@
 
   // Um passo de quem acompanha. b = { x, d, speed, heading, air, vy, side, phase, t }; pals = os outros companheiros. Sem tela: dá para testar no Node
   function follow(course, run, b, dt, pals = []) {
-    b.t += dt; const off = run.x - course.center(run.d), still = run.down > 0 || run.speed < 1.5, lead = still ? (run.d < 6 ? .8 : 3.4) : 4.2 + Math.sin(b.t * .23 + b.phase) * 3.4, gap = run.d + lead - b.d;
+    b.t += dt; let lead; const off = run.x - course.center(run.d), still = run.down > 0 || run.speed < 1.5; lead = still ? .9 + (b.side === pals.find(o => o !== b)?.side && b.phase > 1 ? 1.6 : 0) : 4.2 + Math.sin(b.t * .23 + b.phase) * 3.4; const side = b.x - run.x, ahead = b.d - run.d, block = ahead > -.5 && ahead < 7 && Math.abs(side) < 1.7, cross = !still && side * b.side < 0 && Math.abs(ahead) < 8;
+    // Na frente do jogador ou mudando de lado: some para longe à frente ou passa por trás, nunca corta o caminho
+    if (!still && (block || cross)) lead = ahead > 3 ? 9 : -4; const gap = run.d + lead - b.d;
     if (gap > 70) { b.d = run.d - 16; b.x = course.center(b.d) + clamp(off, -1, 1); b.speed = run.speed; b.air = b.vy = 0; } // ficou longe demais: reaparece atrás da câmera
-    const want = clamp((still ? 0 : run.speed * Math.cos(run.travel || 0)) + gap * .85, 0, Math.max(run.speed, 5) + 11), fly = b.air > 0 && !b.ramp;
+    const want = clamp((still ? 0 : run.speed * Math.cos(run.travel || 0)) + gap * .85, still && block ? 2.4 : 0, Math.max(run.speed, 5) + 11), fly = b.air > 0 && !b.ramp;
     if (!fly) b.speed += clamp(want - b.speed, -15 * dt, 11 * dt);
-    const W = Math.max(1.5, course.width(b.d) - 1), c = course.center(b.d); let room = 2.9 + Math.sin(b.t * .31 + b.phase * 2) * .6;
-    if (Math.abs(clamp(off + b.side * room, -W, W) - off) < 1.8 && b.t - (b.flip || -9) > 3) { b.side *= -1; b.flip = b.t; } // sem espaço deste lado: troca
+    const W = Math.max(1.5, course.width(b.d) - 1), c = course.center(b.d); const outer = pals.some(o => o !== b && o.side === b.side && o.phase < b.phase); let room = (outer ? 5.1 : 2.9) + Math.sin(b.t * .31 + b.phase * 2) * .6;
+    if (Math.abs(clamp(off + b.side * room, -W, W) - off) < 2 && b.t - (b.flip ?? -9) > 2.5) { b.side *= -1; b.flip = b.t; } // sem espaço deste lado: troca
     let x = c + clamp(off + b.side * room + Math.sin(b.t * 1.25 + b.phase) * .7, -W, W);
-    for (const o of pals) if (o !== b && Math.abs(o.d - b.d) < 3.5 && Math.abs(o.x - x) < 2) x = o.x + (b.phase > o.phase ? 2 : -2);
+    for (const o of pals) if (o !== b && outer && Math.abs(o.d - b.d) < 3.5 && Math.abs(o.x - x) < 1.7) x = o.x + b.side * 1.7;
     const reach = 5 + b.speed * .75; for (const o of [...course.near(b.d + 4), ...course.near(b.d + 24), ...run.skiers]) { const r = (o.kind ? o.r * (o.size || 1) : .7) + 1.1, q = o.d - b.d; if (q > -1.5 && q < reach && Math.abs(x - o.x) < r) x = o.x + ((x - o.x || b.side) < 0 || o.x > c + W - r ? -r : r); }
+    if (ahead > -2.5 && ahead < 7 && (x - run.x) * (side || b.side) < 1.9 * Math.abs(side || 1)) x = run.x + Math.sign(side || b.side) * 2.3; // não corta a frente do jogador
     const lim = Math.max(.6, b.speed * .62), vx = b.speed < .25 ? 0 : clamp((x - b.x) * 1.7, -lim, lim), aim = b.speed < .4 && still ? -b.side * 1.15 : Math.atan2(vx, Math.max(1.2, b.speed)); if (!fly) b.heading += near(aim - b.heading) * (1 - Math.exp(-dt * 5));
     if (b.speed > .05) { b.x += Math.sin(clamp(b.heading, -.9, .9)) * b.speed * dt; b.d += Math.cos(clamp(b.heading, -.9, .9)) * b.speed * dt; }
     for (const o of course.near(b.d)) { const r = o.r * (o.size || 1) + .45, dx = b.x - o.x, dd = b.d - o.d, h = Math.hypot(dx, dd); if (h < r && b.air < (o.h || 2) * (o.size || 1)) { b.x = o.x + (dx || .01) / (h || .01) * r; b.d = o.d + dd / (h || .01) * r; } }
@@ -54,7 +57,7 @@
       step(dt, now) {
         clock += dt; if (!W || !men.length) return; const { run, course, world } = W;
         if (W.mode === 'casa') { for (const m of men) { const p = W.at(), R = m.root, dx = R.position.x - p.x, dz = R.position.z - p.z, d = Math.hypot(dx, dz); if (d < 5 && p.l === 0) R.rotation.y += near(Math.atan2(dx, dz) - R.rotation.y) * (1 - Math.exp(-dt * 3)); K.pose.stand(m.r, now + (m.id === 'bia' ? 3 : 0), { arms: d < 3.5 && now % 6 < 2 ? 'acenar' : m.id === 'bia' ? 'cintura' : 'solto' }); } return; }
-        if (W.mode === 'moto') { const s = W.at(); men.forEach((m, i) => { const q = m.ride.s, side = m.id === 'leo' ? -1 : 1, cs = Math.cos(s.dir), sn = Math.sin(s.dir), back = 2.5 + i * 3.5, tx = s.x + cs * side * 3.6 - sn * back + sn * s.speed * .8, td = s.d - sn * side * 3.6 - cs * back + cs * s.speed * .8, dx = tx - q.x, dd = td - q.d, far = Math.hypot(s.x - q.x, s.d - q.d), left = dx * Math.sin(q.dir) + dd * Math.cos(q.dir) - s.speed * .8;
+        if (W.mode === 'moto') { const s = W.at(); men.forEach((m, i) => { const q = m.ride.s, side = m.id === 'leo' ? -1 : 1, cs = Math.cos(s.dir), sn = Math.sin(s.dir), back = -3.4 - i * 2.4, tx = s.x + cs * side * 4.2 - sn * back + sn * s.speed * .8, td = s.d - sn * side * 4.2 - cs * back + cs * s.speed * .8, dx = tx - q.x, dd = td - q.d, far = Math.hypot(s.x - q.x, s.d - q.d), left = dx * Math.sin(q.dir) + dd * Math.cos(q.dir) - s.speed * .8;
           if (far > 55) Object.assign(q, { x: s.x + cs * side * 3 - sn * 12, d: s.d - sn * side * 3 - cs * 12, dir: s.dir, speed: s.speed, air: 0 }); const rest = Math.abs(s.speed) < 1 && far < 9, turn = near(Math.atan2(dx, dd) - q.dir), want = rest ? 0 : clamp(s.speed + left * .7, Math.abs(turn) > 1 ? 4 : 0, K.moto.TOP * 1.3);
           m.ride.step(dt, { steer: rest ? 0 : clamp(turn * 1.8, -1, 1), gas: rest ? (q.speed > .5 ? -.6 : 0) : clamp((want - q.speed) * .5, q.speed > 1 ? -.7 : 0, 1) }, null); }); return; }
         for (const m of men) {

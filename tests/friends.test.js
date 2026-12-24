@@ -22,11 +22,12 @@ test('conversa guarda só as últimas 40', () => { for (let i = 0; i < 60; i++) 
 
 test('companheiros ficam perto, não atravessam nada e esperam o jogador', () => {
   for (const place of K.places) {
-    const c = K.makeCourse(place, true), run = K.newRun(c, 'adulto', 'esqui', {}), pals = [0, 1].map(i => ({ x: i ? 2.8 : -2.8, d: .3, speed: 0, heading: 0, air: 0, vy: 0, side: i ? 1 : -1, phase: i * 2.4 + .4, t: 0 })); let far = 0, n = 0, hit = 0, seen = 0, stopped = 0;
+    const c = K.makeCourse(place, true), run = K.newRun(c, 'adulto', 'esqui', {}), pals = [0, 1].map(i => ({ x: i ? 2.8 : -2.8, d: .3, speed: 0, heading: 0, air: 0, vy: 0, side: i ? 1 : -1, phase: i * 2.4 + .4, t: 0 })); let far = 0, n = 0, hit = 0, seen = 0, still = 0, quiet = 0, front = 0;
     for (let t = 0; t < 150 && !run.finished; t += 1 / 60) {
       for (let q = 0; q < 2; q++) { const g = c.gates[run.nextGate], want = g ? Math.atan2(g.x - run.x, Math.max(4, g.d - run.d)) : c.bend(run.d); run.safe = 5; K.step(c, run, { steer: K.clamp((want - run.heading) * 3, -1, 1), brake: t > 12 && t < 17 }, 1 / 120); }
-      for (const b of pals) { K.follow(c, run, b, 1 / 60, pals); assert.ok(Number.isFinite(b.x + b.d + b.speed)); if (t < 3) continue; n++; const gap = b.d - run.d; if (Math.abs(gap) > 22) far++; if (gap > 0 && gap < 14) seen++; for (const o of c.near(b.d)) if (b.air < o.h * o.size && Math.hypot(o.x - b.x, o.d - b.d) < o.r * o.size) hit++; if (t > 16.3 && t < 17 && b.speed < 3) stopped++; }
+      for (const b of pals) { K.follow(c, run, b, 1 / 60, pals); assert.ok(Number.isFinite(b.x + b.d + b.speed)); if (t < 3) continue; n++; const gap = b.d - run.d; if (Math.abs(gap) > 22) far++; if (gap > -2 && gap < 16) seen++; for (const o of c.near(b.d)) if (b.air < o.h * o.size && Math.hypot(o.x - b.x, o.d - b.d) < o.r * o.size) hit++; if (gap > .8 && gap < 5 && Math.abs(b.x - run.x) < 1) front++; }
+      still = run.speed < 1 && t > 12 ? still + 1 : 0; if (still > 90) quiet = Math.max(quiet, ...pals.map(b => b.speed));
     }
-    assert.ok(far / n < .06, `${place.id} longe ${far / n}`); assert.ok(seen / n > .6, `${place.id} à vista ${seen / n}`); assert.equal(hit, 0, place.id); assert.ok(stopped > 30, `${place.id} parou ${stopped}`);
+    assert.ok(far / n < .06, `${place.id} longe ${far / n}`); assert.ok(seen / n > .6, `${place.id} à vista ${seen / n}`); assert.equal(hit, 0, place.id); assert.ok(quiet < 3, `${place.id} esperou ${quiet}`); assert.ok(front / n < .04, `${place.id} na frente ${front / n}`);
   }
 });

@@ -41,6 +41,7 @@
     const bar = () => { for (let i = 0; i < 8; i++) { const t = i * .235; if (i % 2 === 0) tone(130, t, .2, 'sine', .3, 42); else tone(7200, t, .04, 'square', .025, 5200); const f = 110 * 2 ** ([0, 0, 3, 5, 7, 5, 3, 10][i] / 12); tone(f, t + .1, .11, 'sawtooth', .05, f); } }; bar(); beat = setInterval(bar, 1880); return true;
   }
   SKI.sound = {
+    pop: () => tone(520, 0, .09, 'sine', .12, 880), ping: () => { tone(1175, 0, .16, 'sine', .14); tone(1568, .11, .28, 'sine', .14); }, key: () => tone(1700, 0, .02, 'square', .02, 1300),
     party, splash: (v = 1) => { burst(900, .5 * v, .3 * v, 0, 320); burst(2600, .35, .13 * v, .05, 900); }, stroke: () => burst(760, .32, .09, 0, 380),
     start, motion, motor,
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),

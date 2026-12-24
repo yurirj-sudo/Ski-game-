@@ -86,6 +86,21 @@ h2{font:700 21px/1.1 var(--head)}
 .is-touch:not([data-screen=map]) #phoneBtn{bottom:128px;right:16px}
 #phone{position:fixed;inset:0;z-index:5;background:rgba(16,32,58,.35);display:flex;justify-content:flex-end;align-items:center;padding:14px 26px}
 #phone.shooting{background:none}
+#phoneNews{position:absolute;right:-10px;top:-12px;min-width:28px;height:28px;border-radius:14px;background:#d81f2f;color:#fff;font:800 18px/28px var(--head);text-align:center;padding:0 6px}
+.contact{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0 12px;border-bottom:1px solid var(--line)}
+.contact>i{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 25px/1 var(--head)}
+.contact b{display:block;font:700 23px/1.15 var(--head)}.contact span{display:block;font-size:15px;color:#4a5a72;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contact em,.apps em{font:700 15px/1 var(--head);background:#d81f2f;color:#fff;border-radius:12px;padding:5px 8px}
+.contact .do{grid-column:1/-1;display:flex;gap:8px;margin-top:6px}.contact .btn{flex:1;min-height:44px;font-size:19px}.btn.green{background:#1a7f53;color:#fff;box-shadow:none}
+.apps button{position:relative}.apps em{position:absolute;top:-6px;right:14px}
+.screen.chat{padding:0;gap:0;overflow:hidden}.side{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.chat .who{padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);gap:10px}.chat .who i{width:38px;height:38px;font-size:20px}.chat .who h2{font-size:21px;flex:1;line-height:1.05}.chat .who .btn{min-height:44px;font-size:18px;padding:0 14px;flex:none;width:auto}
+.chat .talk{padding:10px 12px}.dots{display:flex;gap:5px;padding:14px!important}.dots i{width:8px;height:8px;border-radius:50%;background:#7f8ca0;animation:dots 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes dots{30%{transform:translateY(-5px)}60%{transform:none}}
+.hints{display:flex;gap:6px;overflow-x:auto;padding:4px 10px 8px;flex:none}.hints button{flex:none;border:2px solid #b9c7d8;background:#fff;border-radius:20px;min-height:40px;padding:0 14px;font-weight:600;font-size:16px;color:var(--ink)}.hints .to{background:var(--signal);border-color:var(--signal)}
+.write{background:#d3dbe5;padding:7px 4px;flex:none}.write input{display:block;width:calc(100% - 8px);margin:0 4px 7px;height:44px;border:2px solid #b3c0d0;border-radius:22px;padding:0 16px;font:500 17px/1 Barlow,system-ui,sans-serif;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
+.keys div{display:flex;gap:4px;justify-content:center;margin-bottom:6px}.keys button{flex:1 1 0;max-width:32px;min-width:0;height:42px;border:0;border-radius:6px;background:#fff;box-shadow:0 1px 0 #8c98a8;font:500 20px/1 Barlow,system-ui,sans-serif;padding:0;color:var(--ink);touch-action:manipulation}.keys button:active{background:#b7c6d8}
+.keys .w{flex:0 0 46px;max-width:none;background:#b3bfce;font-size:17px;font-weight:600}.keys .space{flex:1;max-width:none;font-size:16px}.keys .send{flex-basis:84px;background:#1467cf;color:#fff}.keys .send:disabled{background:#c3ccd8;color:#4a5a72}
+#phone.native{align-items:flex-start}.native .keys,.native .nav,.native .status{display:none}.native .device{height:min(330px,50%)}
 .device{width:min(340px,100%);height:min(680px,100%);border:9px solid #11151d;border-radius:36px;display:flex;flex-direction:column;overflow:hidden;background:#eef3f8;box-shadow:0 0 0 2px #aeb9c8;color:var(--ink)}
 .shooting .device{background:none}
 .status{display:flex;justify-content:space-between;padding:8px 20px 6px;font-weight:700;background:#fff}
@@ -276,3 +291,6 @@ h2{font:700 21px/1.1 var(--head)}
 #goalArrow{width:30px;height:30px;flex:none;margin-right:8px;fill:#1c0a02;transition:transform .2s}
 @media(max-height:520px) and (orientation:landscape){.is-touch #gps,#gps{top:112px;width:92px;height:134px}}
 body:not(.is-touch)[data-screen=moto] #acts{right:100px}
+@media(max-height:520px) and (orientation:landscape){.device:has(.chat){width:min(720px,100%)}.screen.chat{flex-direction:row}.chat .write{width:52%;overflow-y:auto}.keys button{height:36px}}
+#toast.long{font-size:clamp(20px,5.6vw,30px);top:max(19%,96px)}
+@media(orientation:portrait){#toast.long{top:47%}}
