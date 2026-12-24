@@ -169,7 +169,8 @@
     if (state === 'run' || state === 'end') {
       const side = [...touches.values()].reduce((a, b) => a + b, 0);
       const want = K.clamp((keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + side, -1, 1);
-      input.steer += (want - input.steer) * (1 - Math.exp(-dt * (want ? 9 : 16))); // toque curto corrige pouco, segurar vira de verdade input.brake = keys.has('down');
+      input.steer += (want - input.steer) * (1 - Math.exp(-dt * (want ? 9 : 16))); // toque curto corrige pouco, segurar vira de verdade
+      input.brake = keys.has('down');
       acc += dt;
       while (acc >= 1 / 120) { handle(K.step(course, run, input, 1 / 120)); input.jump = false; acc -= 1 / 120; }
       if (run.d > 90) $('hint').style.opacity = 0;
