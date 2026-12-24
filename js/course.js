@@ -293,5 +293,5 @@
 
   const medal = (place, t) => ['ouro', 'prata', 'bronze'][place.medals.findIndex(m => t <= m)] || null;
 
-  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS, KMH, TRICKS, RISE, airLeft });
+  Object.assign(SKI, { rampLift, makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS, KMH, TRICKS, RISE, airLeft });
 })();

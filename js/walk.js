@@ -145,6 +145,7 @@
         const list = actions(), key = list.map(a => a.name).join('|'); if (key !== shown) { shown = key; hooks.onActions(list); }
       },
       // Esconde o corpo e as bolinhas enquanto a mesa de sinuca toma a tela
+      refresh() { shown = null; }, moveMark(s, at) { s.at = [at[0], at[1] - UP, at[2]]; const m = marks[house.spots.indexOf(s)]; m?.position.set(...at); },
       hide(body) { hero.root.visible = !body; for (const m of marks) if (m) m.visible = false; goal.visible = false; },
       sleep() { ribs(hero); for (const m of marks) if (m) { scene.remove(m); m.material.dispose(); } scene.remove(goal); house.dark(); night(0); },
     };

@@ -44,10 +44,10 @@
 
   function setState(s) {
     state = s; body.dataset.screen = s;
-    $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s) || !!home;
-    $('home').hidden = s !== 'home'; $('dbody').onclick = null; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
-    $('phoneBtn').hidden = !['map', 'count', 'run', 'home'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
-    $('pause').hidden = !['count', 'run', 'home'].includes(s); $('mapBtn').hidden = !['count', 'run'].includes(s); $('setup').hidden = s !== 'map';
+    $('hud').hidden = !['count', 'run', 'pause', 'end', 'moto'].includes(s) || !!home;
+    $('home').hidden = s !== 'home' && s !== 'moto'; $('dbody').onclick = null; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
+    $('phoneBtn').hidden = !['map', 'count', 'run', 'home', 'moto'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
+    $('pause').hidden = !['count', 'run', 'home', 'moto'].includes(s); $('mapBtn').hidden = !['count', 'run', 'moto'].includes(s); $('setup').hidden = s !== 'map';
     $('skip').hidden = s !== 'lift';
   }
   let skip = null, home = null, house = null;
@@ -81,7 +81,7 @@
     try { setupView(); } catch { return; }
     if (loaded !== place.id + pick.crowd) { world?.dispose(); course = K.makeCourse(place, place.trail ? null : pick.crowd === 'cheia'); world = null; }
     // Mundo novo a cada descida: bandeiras e marcas na neve voltam ao começo
-    world?.dispose(); fork = facade = null; world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd; if (place.trail) trailWorld();
+    world?.dispose(); fork = facade = ride = parked = null; world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd; if (place.trail) trailWorld();
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); drawMinimap();
   }
 
@@ -265,31 +265,85 @@
     const [x0, , x1, z1] = h.box; world.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8];
   }
   function findWay(missed) {
-    fork = null; if (!world || !run) return; const s = target && K.spot(target);
+    fork = null; gpsAt = -9; if (!world || !run) return; const s = target && K.spot(target);
     if (!s || place.trail && place.spot === target || s.piste === place) { if (!place.trail) world.guide(null); return; }
     fork = K.findFork(course, run.d, run.speed, side); side = -side; if (!fork) { if (!place.trail) world.guide(null); return; }
-    const from = run.d, line = d => K.forkLane(course, from, fork.x, fork.d, d), pts = []; for (let d = Math.max(run.d + 16, 6); d < fork.d - 3; d += 9) pts.push([line(d), d, heading(line, d - 3, d + 3)]);
-    world.guide(pts, { ...fork, text: s.arch, color: s.color }); if (missed) toast('Passou do arco. Tem outro logo à frente');
+    const from = fork.from = run.d, line = d => K.forkLane(course, from, fork.x, fork.d, d), pts = []; for (let d = Math.max(run.d + 16, 6); d < fork.d - 3; d += 9) pts.push([line(d), d, heading(line, d - 3, d + 3)]);
+    world.guide(pts, { ...fork, text: s.arch, color: s.color }); if (missed) { toast('Passou do arco. Tem outro logo à frente'); spoke.key = ''; }
   }
   function goalPill() {
-    const s = target && K.spot(target); if (!s) { $('goal').hidden = true; $('aim').setAttribute('visibility', 'hidden'); return; }
-    $('goal').hidden = false; $('goalName').textContent = s.name; const there = place.trail && place.spot === target, off = fork ? fork.x - run.x : 0;
-    $('goalHow').textContent = there ? `Siga as setas: ${Math.max(0, Math.round(course.length - run.d))} m` : s.piste === place ? 'É esta pista' : fork ? `Arco ${Math.abs(off) < 4 ? 'à frente' : off > 0 ? 'à direita' : 'à esquerda'}: ${Math.max(0, Math.round(fork.d - run.d))} m` : 'Desça até o fim para continuar';
+    const s = target && K.spot(target); $('gps').toggleAttribute('hidden', !s); $('minimap').toggleAttribute('hidden', !!s); if (!s) { $('goal').hidden = true; $('aim').setAttribute('visibility', 'hidden'); return; }
+    $('goal').hidden = false; $('goalName').textContent = s.name; const there = place.trail && place.spot === target, left = Math.max(0, Math.round(there ? course.length - run.d : fork ? fork.d - run.d : 0));
+    const turn = there ? bearing(course.line(Math.min(run.d + 34, course.length)), run.d + 34) : fork ? bearing(K.forkLane(course, fork.from, fork.x, fork.d, Math.min(run.d + 40, fork.d)), Math.max(run.d + 8, Math.min(run.d + 40, fork.d))) : 0;
+    $('goalHow').textContent = there ? `${left} m até a porta` : s.piste === place ? 'É esta pista' : fork ? `Arco ${sideOf(bearing(fork.x, fork.d))}, ${left} m` : 'Desça até o fim para continuar'; $('goalArrow').style.transform = `rotate(${(K.clamp(turn, -2.8, 2.8) * 57.3).toFixed(0)}deg)`;
+    drawGps(there); guideVoice(s, there, left, turn);
     $('aim').setAttribute('visibility', fork ? 'visible' : 'hidden'); if (fork) { const [a, b] = mapAt(fork.x, fork.d); $('aim').setAttribute('cx', a); $('aim').setAttribute('cy', b); }
-    if (!fork || crossing || state !== 'run' || run.d < fork.d) return; if (Math.abs(run.x - fork.x) < fork.half && !run.down) goSpot(s, run.speed); else if (run.d > fork.d + 6) findWay(true);
+    if (!fork || crossing || !['run', 'moto'].includes(state) || run.d < fork.d) return; if (Math.abs(run.x - fork.x) < fork.half && !run.down) goSpot(s, run.speed); else if (run.d > fork.d + 6 && run.d < fork.d + 40) findWay(true);
+  }
+  // ---------- GPS: mapinha com o caminho sempre para cima e voz que avisa as curvas ----------
+  const bearing = (x, d) => { const a = Math.atan2(x - run.x, d - run.d) - (run.heading || 0); return Math.atan2(Math.sin(a), Math.cos(a)); }, sideOf = a => Math.abs(a) < .16 ? 'em frente' : Math.abs(a) > 2.2 ? 'atrás de você' : a > 0 ? 'à direita' : 'à esquerda';
+  let gpsAt = 0, gpsTurn = 0, spoke = { t: -99, key: '' }, bendSaid = 0;
+  function drawGps(there) {
+    if (clock - gpsAt < .07 && clock >= gpsAt) return; const jump = clock - gpsAt > 1 || clock < gpsAt; gpsAt = clock; const want = run.heading || 0; gpsTurn = jump ? want : gpsTurn + Math.atan2(Math.sin(want - gpsTurn), Math.cos(want - gpsTurn)) * .25;
+    const c = Math.cos(gpsTurn), n = Math.sin(gpsTurn), Z = .82, at = (x, d) => { const X = (x - run.x) * Z, D = (d - run.d) * Z; return [(54 + X * c - D * n).toFixed(1), (112 - X * n - D * c).toFixed(1)]; }, path = f => { const p = []; for (let d = Math.max(-6, run.d - 60); d <= Math.min(course.length + 30, run.d + 170); d += 10) p.push(at(f(d), d).join(' ')); return p; };
+    const L = path(d => course.center(d) - course.width(d)), Rr = path(d => course.center(d) + course.width(d)).reverse(); let way = '', pin = '';
+    const end = there ? course.length + 20 : fork ? fork.d : 0; if (end) { const p = [at(run.x, run.d)]; for (let d = run.d + 12; d < end && d < run.d + 180; d += 9) p.push(at(there ? course.line(Math.min(d, course.length)) : K.forkLane(course, fork.from, fork.x, fork.d, d), d)); const last = at(there ? course.center(course.length) : fork.x, end); if (end < run.d + 180) p.push(last); way = 'M' + p.map(q => q.join(' ')).join('L'); pin = `<g transform="translate(${last})"><path d="M0 0C-2-5-9-8-9-15a9 9 0 0 1 18 0C9-8 2-5 0 0z" fill="${K.spot(target).color}" stroke="#fff" stroke-width="2.5"/></g>`; }
+    $('gps').innerHTML = `<rect width="108" height="150" fill="#b9d2ea"/><path d="M${[...L, ...Rr].join('L')}Z" fill="#fff"/>${way ? `<path d="${way}" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/><path d="${way}" fill="none" stroke="#ff5a1f" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>` : ''}${pin}<path d="M54 100l9 20-9-5-9 5z" fill="#1467cf" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>`;
+  }
+  function tell(key, text, gap = 2.2) { if (spoke.key === key || clock - spoke.t < gap && clock >= spoke.t) return false; spoke = { t: clock, key }; if (prefs.num('voz')) K.speak(text, 1.05); return true; }
+  function guideVoice(s, there, left, turn) {
+    if (crossing || !['run', 'moto'].includes(state) || run.down) return; const say10 = Math.max(10, Math.round(left / 10) * 10);
+    if (Math.abs(turn) > 2.2 && run.speed > 3) return tell('volta', 'Faça o retorno', 6);
+    if (there) {
+      if (!bendSaid || bendSaid.place !== place) { if (tell('trilha', `Trilha certa. ${say10} metros até o fim`)) bendSaid = { place, side: 0, near: false }; return; }
+      if (left < 190 && !bendSaid.near) { if (tell('perto', `Faltam ${say10} metros. Siga em frente`)) bendSaid.near = true; return; }
+      const a = heading(course.line, run.d + 2, run.d + 14), b = heading(course.line, run.d + 48, run.d + 66), q = b - a, w = Math.abs(q) > .3 ? Math.sign(q) : 0; if (!w) bendSaid.side = 0; else if (w !== bendSaid.side && left > 120 && tell('curva' + Math.round(run.d), w > 0 ? 'Curva à direita' : 'Curva à esquerda', 3)) bendSaid.side = w; return;
+    }
+    if (!fork) return; const dir = sideOf(bearing(fork.x, fork.d)); if (left > 60) { if (!fork.said) fork.said = tell('arco' + fork.d, `${s.name}. Arco ${dir}, em ${say10} metros`); } else if (left < 55 && !fork.near) fork.near = tell('entre' + fork.d, dir === 'em frente' ? 'Entre no arco, em frente' : `Vire ${dir} e entre no arco`);
   }
   // Troca de percurso sem parar: a tela clareia e o jogador sai já descendo na trilha
+  // ---------- moto de neve ----------
+  // Fica estacionada ao lado de cada casa. Serve para subir, descer e ir até outro lugar marcado; os esquis vão presos atrás
+  const MOTO = { mansao: '#ff5a1f', leo: '#1a1c22', bia: '#8a4fc2', pais: '#2f6b4a', ze: '#d9a93c', cafe: '#2f5d50', acampamento: '#2f7f9a' }, PARK = [6.6, -3.3];
+  let ride = null, parked = null, bike = null;
+  function parkMoto(h, id) {
+    bike = K.makeMoto(world.env, MOTO[id]); const [x, z] = PARK, y = world.ground(x, -z); bike.root.position.set(x, y, z); bike.root.rotation.order = 'YXZ'; bike.root.rotation.set(0, .5, 0); bike.root.scale.setScalar(K.moto.size(pick.who)); bike.load(pick.gear, wallet.look(pick.who, pick.gear)); world.scene.add(bike.root);
+    h.levels[0].things.push([x - .75, z - 1.2, x + .75, z + 1.2, 0]); h.spots.push({ x: x - 1.25, z: z + .3, l: 0, r: 1.9, name: 'Subir na moto', main: true, at: [x, 1.0 + y - h.up, z], free: false, when: c => !c.leg.hurt, do: mount });
+  }
+  function mount() { const h = home; h.hide(true); if (h.gear) pick.gear = h.gear; parked = h; home = null; startMoto({ x: PARK[0], d: -PARK[1], dir: -.5 }); $('hint').textContent = body.classList.contains('is-touch') ? 'Empurre o controle para a frente para acelerar e para os lados para virar' : '↑ acelera, ↓ freia e dá ré, ← → viram'; $('hint').style.opacity = 1; }
+  function startMoto(at) {
+    bike ||= K.makeMoto(world.env, MOTO[spotNow?.id] || '#ff5a1f'); rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; }); world.allAround = true; keys.clear(); touches.clear(); $('pushBtn').hidden = true; $('hud').style.setProperty('--c', K.colors[place.color].hex);
+    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); findWay(); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
+  }
+  // Perto de casa, desmontar volta a andar a pé; longe, calça o equipamento e desce esquiando
+  let offButtons = '';
+  function motoActs() {
+    const nearHome = parked && ride.s.d < 16, slow = Math.abs(ride.s.speed) < 4, key = slow ? nearHome ? 'casa' : 'neve' : ''; if (key === offButtons && $('acts').children.length === (key ? 1 : 0)) return; offButtons = key; $('acts').replaceChildren(); if (!key) return;
+    const b = document.createElement('button'); b.textContent = nearHome ? 'Descer da moto' : pick.gear === 'esqui' ? 'Descer e calçar os esquis' : 'Descer e calçar o snowboard'; b.onclick = () => { if (state === 'moto') nearHome ? dismount() : skiFromMoto(); }; $('acts').append(b);
+  }
+  function dismount() {
+    const { x, d, dir } = ride.s; ride.end(); ride = null; world.allAround = false; world.guide(null); fork = null; home = parked; parked = null; const [x0, z0, x1, z1] = home.house.box, spot = home.house.spots.find(s => s.do === mount);
+    const px0 = K.clamp(x, x0 + 1, x1 - 1), px = Math.abs(px0) < 4.6 ? 4.6 * (px0 < 0 ? -1 : 1) : px0, pz = K.clamp(-d, z0 + 1.5, -2.2); bike.root.position.x = px; bike.root.position.z = pz; bike.root.position.y = world.ground(px, -pz); const b = spot.box; Object.assign(b, [px - .75, pz - 1.1, px + .75, pz + 1.1]); const s = px > 0 ? -1 : 1; Object.assign(spot, { x: px + s * 1.25, z: pz }); home.moveMark(spot, [px, bike.root.position.y + 1, pz]);
+    home.pos.set(px + s * 1.3, 0, pz); home.hide(false); setState('home'); home.refresh(); home.step(1 / 60, stick, camera, true);
+  }
+  function skiFromMoto() { const { x, d } = ride.s; ride.end(); ride = null; world.allAround = false; bike = null; if (parked) { parked.sleep(); house = parked.group; parked = null; } const room = q => Math.min(9, ...[2, 7, 12, 18].flatMap(k => course.near(d + k).map(o => Math.abs(o.d - d - k) < 6 ? Math.abs(o.x - q) - o.r : 9))), side = [1.4, -1.4, 2.6, -2.6].sort((a, b) => room(x + b) - room(x + a))[0]; hitSnow(pick.gear, x + side, d + .5); } // do lado mais livre
+  function motoStep(dt) {
+    const k = n => keys.has(n) ? 1 : 0, s = ride.s, over = place.trail && s.d > course.length + 4, input = over ? { steer: 0, gas: s.speed > .4 ? -1 : 0 } : { steer: K.clamp(stick.x + k('right') - k('left'), -1, 1), gas: K.clamp(stick.y * 1.25 + k('up') - k('down'), -1, 1) };
+    ride.step(dt, input, camera); Object.assign(run, { x: s.x, d: s.d, speed: Math.abs(s.speed), travel: s.dir, heading: s.dir }); if (s.speed > 6) $('hint').style.opacity = 0; hud(); if (state !== 'moto' || crossing) return; motoActs(); if (parked) house = null, parked.group.visible = s.d < 230; if (facade) facade.visible = s.d > course.length - 290;
+    world.update(dt, clock, camera, ride.moto.root.position); if (over && s.speed < .6) { ride.end(); ride = null; bike = null; finish(true); }
+  }
   function goSpot(s, speed = 0) {
+    const byMoto = !!ride && !s.piste;
     if (crossing) return; crossing = true; run && (run.safe = 9); storyAt = 0; $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on');
     setTimeout(() => {
-      crossing = false; story?.end(); story = null; home = house = null; $('night').style.opacity = 0; place = s.piste || s.trail; if (s.piste) { color = s.piste.color; target = null; } load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
-      startRun(); if (!s.piste) { wait = 0; run.speed = K.clamp(speed, 9, 20); run.safe = 2.5; $('hint').style.opacity = 0; setState('run'); placeCamera(1, true); step(1 / 60); toast('Trilha: ' + s.name); } $('fade').classList.remove('on');
+      crossing = false; story?.end(); story = null; ride?.end(); ride = bike = null; if (home || parked) { home = parked = null; } house = null; $('night').style.opacity = 0; place = s.piste || s.trail; if (s.piste) { color = s.piste.color; target = null; } load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
+      startRun(); if (byMoto) { wait = 0; $('hint').style.opacity = 0; startMoto({ x: 0, d: 4, speed: Math.min(speed, 14) }); toast('Trilha: ' + s.name); } else if (!s.piste) { wait = 0; run.speed = K.clamp(speed, 9, 20); run.safe = 2.5; $('hint').style.opacity = 0; setState('run'); placeCamera(1, true); step(1 / 60); toast('Trilha: ' + s.name); } $('fade').classList.remove('on');
     }, 420);
   }
   function mark(id) {
     target = id; const s = id && K.spot(id), from = phoneFrom;
     if (!s) { if (world && run && from !== 'map') { if (!place.trail) world.guide(null); fork = null; } goalPillSafe(); return; }
-    closePhone(); if (from === 'end') goSpot(s); else if (from === 'map') { s.piste ? (color = s.piste.color, target = null, refresh(), toast('Toque em Subir para ir')) : goSpot(s); } else if (from === 'home') toast(`Marcado: ${s.name}. Saia pela porta e siga as setas`); else { findWay(); hud(); toast('Siga as setas laranja'); }
+    closePhone(); if (from === 'end') goSpot(s); else if (from === 'map') { s.piste ? (color = s.piste.color, target = null, refresh(), toast('Toque em Subir para ir')) : goSpot(s); } else if (from === 'home') { toast(`Marcado: ${s.name}. Saia pela porta e siga as setas`); if (prefs.num('voz')) K.speak(`Rota para ${s.name}. Saia pela porta para começar`, 1.05); } else { spoke = { t: clock, key: '' }; if (prefs.num('voz')) K.speak(`Rota para ${s.name}`, 1.05); findWay(); hud(); toast('Siga as setas laranja'); }
     return 'fechou';
   }
   const goalPillSafe = () => { if (run && course && !$('hud').hidden) goalPill(); else $('goal').hidden = true; };
@@ -305,9 +359,10 @@
   function goHome(hurt = false, at = K.spot('mansao'), arrive = false) {
     K.sound.start(); setState('travel'); $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on'); keys.clear(); touches.clear(); touchy();
     setTimeout(() => {
-      story?.end(); story = null; storyAt = 0; shot = null; spotNow = at; place = at.home; if (target === at.id) target = null; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
+      story?.end(); story = null; storyAt = 0; shot = null; ride?.end(); ride = parked = bike = null; spotNow = at; place = at.home; if (target === at.id) target = null; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
-      home = K.makeVisit({ world, house: K.houses[at.house](world), who: pick.who, hurt, ...(arrive ? { gear: pick.gear, at: [0, -1.9, 0, Math.PI] } : {}) }, {
+      const built = K.houses[at.house](world); parkMoto(built, at.id); { const q = built.spots.at(-1); q.box = built.levels[0].things.at(-1); }
+      home = K.makeVisit({ world, house: built, who: pick.who, hurt, ...(arrive ? { gear: arrive === 'moto' ? null : pick.gear, at: [0, -1.9, 0, Math.PI] } : {}) }, {
         running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].hi?.(K.player.name) || K.friends[id].name), snacks, onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
@@ -333,8 +388,9 @@
     $('rooms').replaceChildren(...home.rooms.flatMap((r, i, all) => { const b = document.createElement('button'); b.textContent = r.name; b.onclick = () => { roomList(false); if (!home.goRoom(r)) toast('Não dá para chegar lá daqui'); }; if (all.at(-1).l && (!i || all[i - 1].l !== r.l)) { const h = document.createElement('b'); h.textContent = r.l ? 'Segundo andar' : 'Térreo'; return [h, b]; } return b; })); roomList(true);
   };
   // Sai de casa: larga o equipamento na neve, calça e desce a montanha
-  function leaveHome({ gear, x, d }) {
-    pick.gear = gear; store.set('escolhas', pick); drawOptions(); house = home.group; home.sleep(); home = null; world.scene.remove(rider.root); rider = K.makeRider(pick.who, gear, world.env); world.scene.add(rider.root);
+  function leaveHome({ gear, x, d }) { house = home.group; home.sleep(); home = null; hitSnow(gear, x, d); }
+  function hitSnow(gear, x, d) {
+    pick.gear = gear; store.set('escolhas', pick); drawOptions(); world.scene.remove(rider.root); rider = K.makeRider(pick.who, gear, world.env); world.scene.add(rider.root);
     run = fresh(); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
     rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
@@ -345,6 +401,7 @@
   function step(dt) {
     clock += dt;
     if (state === 'rescue') { story.step(dt, camera.aspect); return; }
+    if (state === 'moto') { motoStep(dt); return; }
     if (state === 'jogo') { match.step(dt, camera); if (match) world.update(dt, clock, camera, home.pos); return; }
     if (state === 'home') {
       const k = n => keys.has(n) ? 1 : 0, s = { x: K.clamp(stick.x + k('right') - k('left'), -1, 1), y: K.clamp(stick.y + k('up') - k('down'), -1, 1) };
@@ -386,7 +443,7 @@
   let shot = null, shotCam = null, video = null;
   function aimShot() {
     shotCam ??= new THREE.PerspectiveCamera(42, 1, .1, 2600);
-    const r = home ? home.hero.root : rider.root, h = K.characters[pick.who].height, a = shot.angle * Math.PI / 180 - (home ? -r.rotation.y : run.heading), R = h * 1.75 * shot.zoom, p = r.position, w = shot.rect, W = innerWidth, H = innerHeight;
+    const r = home ? home.hero.root : ride ? ride.moto.root : rider.root, h = K.characters[pick.who].height, a = shot.angle * Math.PI / 180 - (home ? -r.rotation.y : run.heading), R = h * 1.75 * shot.zoom, p = r.position, w = shot.rect, W = innerWidth, H = innerHeight;
     const x = p.x + Math.sin(a) * R, z = p.z - Math.cos(a) * R; r.visible = true;
     shotCam.position.set(x, Math.max(world.ground(x, -z) + .5, p.y + h * .95), z);
     // O jogador fica no centro da janela da foto
@@ -419,14 +476,14 @@
     close: () => closePhone(),
   });
   function openPhone(app) {
-    if (!['map', 'run', 'count', 'end', 'home'].includes(state)) return;
+    if (!['map', 'run', 'count', 'end', 'home', 'moto'].includes(state)) return;
     phoneFrom = state; K.sound.start(); keys.clear(); touches.clear(); film(false);
-    if (['run', 'count', 'home'].includes(state)) { setState('phone'); K.sound.quiet(); }
+    if (['run', 'count', 'home', 'moto'].includes(state)) { setState('phone'); K.sound.quiet(); }
     $('phoneBtn').hidden = true; K.phone.open(typeof app === 'string' ? app : 'home');
   }
   function closePhone() {
     if (!K.phone.isOpen) return; K.phone.hide(); shot = null; $('phoneBtn').hidden = state === 'end'; $('phoneMoney').textContent = K.cash(wallet.money);
-    if (state === 'phone') setState(phoneFrom);
+    if (state === 'phone') { setState(phoneFrom); if (ride) { offButtons = 'x'; motoActs(); } }
   }
   $('phoneBtn').onclick = openPhone; $('mapBtn').onclick = () => openPhone('mapa'); $('goalOff').onclick = () => { target = null; if (!place.trail) world.guide(null); fork = null; goalPill(); };
 
@@ -434,21 +491,21 @@
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.05, (now - before) / 1000), real = now - before; before = now;
-    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone', 'home', 'jogo'].includes(state) || !world || !run) return;
+    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone', 'home', 'jogo', 'moto'].includes(state) || !world || !run) return;
     step(dt); if (!$('arcade').hidden) return; render(); filmFrame(dt);
     // Aparelho lento: baixa a resolução e, por último, desliga as sombras
-    if ((state === 'run' || state === 'home') && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
+    if ((state === 'run' || state === 'home' || state === 'moto') && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
   }
 
   // ---------- fim, pausa ----------
   let action = null, extra = null;
   function dialog(title, html, button, fn) {
     $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('dialog').classList.remove('low'); $('d2').hidden = false; $('d4').hidden = true; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
-  function finish() {
+  function finish(byMoto) {
     const goal = target && K.spot(target), onward = () => { if (goal) { $('d3').textContent = 'Continuar: ' + goal.name; $('d3').hidden = false; extra = () => goSpot(goal); } };
     if (place.trail) {
-      const s = K.spot(place.spot); if (target === s.id) target = null; setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money); const won = earned ? `<p>Você ganhou ${K.cash(earned)} em manobras no caminho.</p>` : '';
-      if (s.house) { dialog(s.name, `<p>Você chegou esquiando!</p>${won}`, 'Tirar o equipamento e entrar', () => goHome(false, s, true)); $('dialog').classList.add('low'); $('d3').textContent = 'Ir para outro lugar'; extra = () => openPhone('mapa'); }
+      const s = K.spot(place.spot); if (target === s.id) target = null; setState('end'); if (prefs.num('voz')) K.speak(`Você chegou. ${s.name}`, 1.05); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money); const won = earned ? `<p>Você ganhou ${K.cash(earned)} em manobras no caminho.</p>` : '';
+      if (s.house) { dialog(s.name, `<p>Você chegou ${byMoto === true ? 'de moto' : 'esquiando'}!</p>${byMoto === true ? '' : won}`, byMoto === true ? 'Estacionar e entrar' : 'Tirar o equipamento e entrar', () => goHome(false, s, byMoto === true ? 'moto' : 'esqui')); $('dialog').classList.add('low'); $('d3').textContent = 'Ir para outro lugar'; extra = () => openPhone('mapa'); }
       else { dialog(s.name, won || '<p>Fim do parque. Faça manobras nas rampas para ganhar dinheiro.</p>', 'Descer de novo', () => goSpot(s)); $('d3').textContent = 'Ir para outro lugar'; extra = () => openPhone('mapa'); }
       return;
     }
@@ -470,12 +527,12 @@
   }
   let resume = 'run';
   function pause() {
-    if (!['run', 'count', 'home'].includes(state)) return;
+    if (!['run', 'count', 'home', 'moto'].includes(state)) return;
     resume = state; setState('pause'); K.sound.quiet(); keys.clear(); touches.clear(); pauseMenu();
   }
   function pauseMenu() {
     const inside = resume === 'home';
-    dialog('Pausado', inside ? '<p>Ande e use os botões que aparecem perto das coisas. O equipamento fica no suporte perto da porta. Para visitar alguém, marque o lugar no mapa do celular.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
+    dialog('Pausado', inside ? '<p>Ande e use os botões que aparecem perto das coisas. O equipamento fica no suporte perto da porta. Para visitar alguém, marque o lugar no mapa do celular.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); if (ride) { offButtons = 'x'; motoActs(); } });
     if (place.free && (!inside || spotNow.id !== 'mansao')) { extra = () => goHome(); $('d3').textContent = 'Voltar para a mansão'; $('d3').hidden = false; }
     $('d4').hidden = false;
   }
@@ -507,7 +564,7 @@
   }
   $('d1').onclick = () => action?.();
   $('d3').onclick = () => extra ? extra() : openPhone('loja');
-  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = null; target = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
+  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = parked = ride = null; target = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
   $('pause').onclick = pause;
   $('mute').onclick = () => { prefs.set('som', prefs.get('som') === 'mudo' ? 'normal' : 'mudo'); applySettings(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { film(false); pause(); } });
@@ -522,8 +579,8 @@
     if (K.phone.isOpen) { if (e.code === 'Escape' || e.code === 'KeyC') { e.preventDefault(); closePhone(); } return; }
     if (e.code === 'KeyC' && !e.repeat) { openPhone(); return; }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'pause') action(); else pause(); return; }
-    if (state === 'home' && (e.code === 'KeyE' || e.code === 'Enter')) { if (!e.repeat) $('acts').firstElementChild?.click(); e.preventDefault(); return; }
-    if (!['run', 'count', 'home'].includes(state)) return;
+    if ((state === 'home' || state === 'moto') && (e.code === 'KeyE' || e.code === 'Enter')) { if (!e.repeat) $('acts').firstElementChild?.click(); e.preventDefault(); return; }
+    if (!['run', 'count', 'home', 'moto'].includes(state)) return;
     if (state === 'home' && e.code === 'KeyR' && !e.repeat) { setPace(prefs.num('casa') ? 'andar' : 'correr'); return; }
     if (names[e.code]) { keys.add(names[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { if (!e.repeat && state === 'run') input.jump = true; e.preventDefault(); }
@@ -536,16 +593,16 @@
   const lift = () => { finger = null; stick.x = stick.y = 0; pad.style.left = pad.style.top = pad.style.bottom = ''; pad.classList.remove('on'); knob(); };
   const drag = e => { const R = 46, x = e.clientX - cx, y = cy - e.clientY, n = Math.hypot(x, y); if (n > R * 1.5) { cx += x * (1 - R * 1.5 / n); cy -= y * (1 - R * 1.5 / n); } const k = Math.max(R, n); stick.x = x / k; stick.y = y / k; if (Math.hypot(stick.x, stick.y) < .16) stick.x = stick.y = 0; knob(); };
   function hold(e, fixed) { finger = e.pointerId; const r = pad.getBoundingClientRect(); if (fixed) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; } else { cx = e.clientX; cy = e.clientY; pad.style.left = cx - r.width / 2 + 'px'; pad.style.top = cy - r.height / 2 + 'px'; pad.style.bottom = 'auto'; } pad.classList.add('on'); }
-  view.addEventListener('pointerdown', e => { if (state !== 'home') return; roomList(false); looks.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), walk: e.pointerType !== 'mouse' && finger === null && e.clientX < innerWidth * .46 && e.clientY > innerHeight * .3 }); });
+  view.addEventListener('pointerdown', e => { if (state !== 'home' && state !== 'moto') return; if (state === 'home') roomList(false); looks.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), walk: e.pointerType !== 'mouse' && finger === null && e.clientX < innerWidth * .46 && e.clientY > innerHeight * .3 }); });
   view.addEventListener('pointermove', e => {
     if (e.pointerId === finger) return drag(e);
-    const a = looks.get(e.pointerId); if (!a || state !== 'home') return; if (!a.moved && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 9) return;
+    const a = looks.get(e.pointerId); if (!a || state !== 'home' && state !== 'moto') return; if (!a.moved && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 9) return;
     a.moved = true; if (a.walk && finger === null) { hold({ pointerId: e.pointerId, clientX: a.x0, clientY: a.y0 }); return drag(e); }
-    home.turn((e.clientX - a.x) * .0062, (e.clientY - a.y) * .004); a.x = e.clientX; a.y = e.clientY;
+    if (state === 'home') home.turn((e.clientX - a.x) * .0062, (e.clientY - a.y) * .004); a.x = e.clientX; a.y = e.clientY;
   });
   view.addEventListener('pointerup', e => { const a = looks.get(e.pointerId); if (a && !a.moved && state === 'home' && performance.now() - a.t < 450) home.tap(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, camera); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => { looks.delete(e.pointerId); if (e.pointerId === finger) lift(); });
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); if (state !== 'home') return; try { pad.setPointerCapture(e.pointerId); } catch {} hold(e, true); drag(e); });
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); if (state !== 'home' && state !== 'moto') return; try { pad.setPointerCapture(e.pointerId); } catch {} hold(e, true); drag(e); });
   pad.addEventListener('pointermove', e => { if (e.pointerId === finger) drag(e); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => { if (e.pointerId === finger) lift(); });
   view.addEventListener('pointerdown', e => { touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); try { view.setPointerCapture(e.pointerId); } catch {} });
@@ -569,5 +626,5 @@
     wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
   });
   if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
-  K.debug = { goSpot, mark, where, get fork() { return fork; }, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { get ride() { return ride; }, goSpot, mark, where, get fork() { return fork; }, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

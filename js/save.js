@@ -6,9 +6,10 @@
     { id: 'curva', name: 'Força da curva', options: [['suave', 'Suave', .78], ['normal', 'Normal', 1], ['forte', 'Forte', 1.28]] },
     { id: 'casa', name: 'Dentro de casa', options: [['andar', 'Andar', 0], ['correr', 'Correr', 1]] },
     { id: 'camera', name: 'Câmera na descida', options: [['perto', 'Perto', .78], ['normal', 'Normal', 1], ['longe', 'Longe', 1.45]] },
+    { id: 'voz', name: 'Voz do GPS', options: [['ligada', 'Ligada', 1], ['desligada', 'Desligada', 0]] },
     { id: 'som', name: 'Som', options: [['mudo', 'Desligado', 0], ['baixo', 'Baixo', .35], ['normal', 'Normal', 1]] },
   ];
-  const usual = { esquiar: 'normal', curva: 'normal', casa: 'andar', camera: 'normal', som: 'normal' };
+  const usual = { esquiar: 'normal', curva: 'normal', casa: 'andar', camera: 'normal', voz: 'ligada', som: 'normal' };
   K.prefs = {
     get: id => { const v = S.get('ajustes', {})[id] ?? (id === 'casa' ? S.get('escolhas', {}).pace : 0); return K.settings.find(s => s.id === id).options.some(o => o[0] === v) ? v : usual[id]; },
     num: id => { const v = K.prefs.get(id); return K.settings.find(s => s.id === id).options.find(o => o[0] === v)[2]; },

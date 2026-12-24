@@ -33,8 +33,9 @@
   <div class="bib"><b id="time">0,0</b><span id="flags"></span><span id="money"></span></div>
   <div id="speed"><b>0</b> km/h<span>Inclinação <i id="slope">0°</i></span></div>
   <svg id="minimap" aria-hidden="true"></svg>
+  <svg id="gps" viewBox="0 0 108 150" aria-hidden="true" hidden></svg>
   <button id="mapBtn" class="btn light">Mapa</button>
-  <div id="goal" hidden><div><b id="goalName"></b><span id="goalHow"></span></div><button id="goalOff" aria-label="Desmarcar lugar">✕</button></div>
+  <div id="goal" hidden><svg id="goalArrow" viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-11L9 9 0 4-9 9z"/></svg><div><b id="goalName"></b><span id="goalHow"></span></div><button id="goalOff" aria-label="Desmarcar lugar">✕</button></div>
   <div id="big"></div>
   <p id="hint"></p>
   <button id="touchJump" class="touch">Pular</button>
@@ -100,6 +101,7 @@
 <script src="js/pool.js"></script>
 <script src="js/arcade.js"></script>
 <script src="js/walk.js"></script>
+<script src="js/moto.js"></script>
 <script src="js/map.js"></script>
 <script src="js/phone.js"></script>
 <script src="js/game.js"></script>

@@ -30,6 +30,7 @@
     if (K.sound.muted || !window.speechSynthesis) return;
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/k{3,}/g, '')); u.lang = 'pt-BR'; u.pitch = pitch; u.rate = 1.08; const v = speechSynthesis.getVoices().find(v => /pt.BR/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch {}
   }
+  K.speak = speak;
   function hush() { clearInterval(timer); clearInterval(player); try { window.speechSynthesis?.cancel(); } catch {} call = null; }
 
   // ---------- telas ----------

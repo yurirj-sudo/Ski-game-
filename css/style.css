@@ -249,7 +249,7 @@ h2{font:700 21px/1.1 var(--head)}
 /* Lugar marcado e mapa do celular */
 #mapBtn{position:absolute;left:16px;top:370px;pointer-events:auto;min-height:44px;font-size:19px;padding:6px 18px;text-shadow:none}
 .is-touch #mapBtn{top:394px;padding:6px 14px}
-#goal{position:absolute;right:14px;top:70px;display:flex;align-items:center;gap:0;max-width:min(250px,49vw);background:var(--signal);color:#1c0a02;text-shadow:none;border-radius:12px;padding:7px 0 8px 12px;box-shadow:0 2px 10px rgba(10,20,45,.35)}
+#goal{position:absolute;right:14px;top:70px;display:flex;align-items:center;gap:0;max-width:min(290px,54vw);background:var(--signal);color:#1c0a02;text-shadow:none;border-radius:12px;padding:7px 0 8px 10px;box-shadow:0 2px 10px rgba(10,20,45,.35)}
 #goal b{display:block;font:800 22px/1.05 var(--head)}#goal span{font-weight:700;font-size:15px;line-height:1.2;display:block;font-variant-numeric:tabular-nums}
 #goalOff{pointer-events:auto;width:38px;height:44px;border:0;background:none;font-size:18px;flex:none}
 #goal:not([hidden])~#rec{top:146px}
@@ -264,3 +264,15 @@ h2{font:700 21px/1.1 var(--head)}
 .menu{display:grid;gap:8px;margin-top:12px}.menu button{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:6px 16px;border:2px solid var(--line);border-radius:10px;background:#fff}.menu b{font:700 21px/1 var(--head)}.menu span{color:#0d7a3c;font-weight:700}.menu :disabled{opacity:.5}
 @media(max-height:520px) and (orientation:landscape){#mapBtn,.is-touch #mapBtn{top:14px;left:300px}#goal{top:66px}.atlas{flex-direction:row}.chart{flex:0 0 52%;height:100%}.card{flex:1}.is-touch #goal{right:76px}}
 @media(prefers-reduced-motion:reduce){.you{animation:none}}
+
+/* Moto de neve */
+[data-screen=moto] .touch,[data-screen=moto] #pace,[data-screen=moto] #goTo,[data-screen=moto] #homeHint,[data-screen=moto] #leg,[data-screen=moto] #stick span{display:none!important}
+.is-touch[data-screen=moto] #phoneBtn{bottom:128px}
+
+/* GPS */
+#gps{position:absolute;left:16px;top:150px;width:148px;height:206px;border-radius:14px;border:4px solid #11151d;box-shadow:0 0 0 2px #fff;background:#b9d2ea}
+.is-touch #gps{top:216px;width:112px;height:162px}
+#gps[hidden],#minimap[hidden]{display:none!important}
+#goalArrow{width:30px;height:30px;flex:none;margin-right:8px;fill:#1c0a02;transition:transform .2s}
+@media(max-height:520px) and (orientation:landscape){.is-touch #gps,#gps{top:112px;width:92px;height:134px}}
+body:not(.is-touch)[data-screen=moto] #acts{right:100px}

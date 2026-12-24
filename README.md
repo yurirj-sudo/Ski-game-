@@ -36,6 +36,7 @@ A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa 
 - `js/rescue.js`: resgate, ambulância, hospital e posturas das pessoas.
 - `js/build.js`: kit de construção das casas (paredes, vidros, escadas, texturas); `js/furniture.js`: móveis e o que dá para fazer com eles; `js/houses.js`: a planta de cada casa.
 - `js/friends.js`: quem mora na montanha. `js/pool.js`: sinuca (física em `sim`, partida em `play`). `js/arcade.js`: os três jogos do fliperama.
+- `js/spots.js`: lugares que dá para marcar no mapa, com a trilha de cada um. `js/moto.js`: moto de neve (direção em `drive`, passeio em `rideMoto`). `js/save.js`: nome, configurações e jogo salvo.
 - `js/walk.js`: andar a pé (toque, controle, câmera, caminho até o ponto) e descansar.
 - `js/gait-data.js`: passada de captura de movimento (DeepMimic, licença MIT), gerada por `tools/build_gait.py`.
 - `js/shop.js` e `js/phone.js`: dinheiro, loja e celular (câmera, vídeos, ligações).

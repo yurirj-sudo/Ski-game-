@@ -612,7 +612,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
       sun.target.position.set(focus.x, focus.y, focus.z - 16); sun.position.copy(sun.target.position).addScaledVector(dir, 85);
       const d = -focus.z;
       live(t, d);
-      for (const c of chunks) c.im.visible = c.from + 120 > d - 30 && c.from < d + look.far;
+      for (const c of chunks) c.im.visible = c.from + 120 > d - (world.allAround ? look.far : 30) && c.from < d + look.far;
       for (let i = 0; i < gates.length; i++) gates[i].group.visible = Math.abs(course.gates[i].d - d - 100) < 200;
       for (let i = 0; i < 60; i++) {
         const up = i % 2, n = towers.length - 1, u = ((Math.floor(i / 2) / 30 + (up ? -1 : 1) * t * .0035) % 1 + 1) % 1;

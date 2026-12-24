@@ -10,6 +10,13 @@
     const loop = (type, f, q) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(master); s.start(); return [g, fl]; };
     [wind, windFilter] = loop('bandpass', 400, .7); [carve] = loop('highpass', 2600, .5);
   }
+  // Motor da moto: duas ondas graves que sobem com a velocidade. gas < 0 desliga
+  let motorOn = null;
+  function motor(speed, gas) {
+    if (gas < 0) { if (motorOn && ctx) motorOn.g.gain.setTargetAtTime(0, ctx.currentTime, .12); return; } if (!ready()) return;
+    if (!motorOn) { const g = ctx.createGain(), f = ctx.createBiquadFilter(), a = ctx.createOscillator(), b = ctx.createOscillator(), w = ctx.createOscillator(), wg = ctx.createGain(); a.type = 'sawtooth'; b.type = 'square'; w.type = 'sine'; w.frequency.value = 23; wg.gain.value = 6; w.connect(wg); wg.connect(a.frequency); wg.connect(b.frequency); f.type = 'lowpass'; f.Q.value = 1.2; g.gain.value = 0; a.connect(f); b.connect(f); f.connect(g).connect(master); a.start(); b.start(); w.start(); motorOn = { g, f, a, b }; }
+    const t = ctx.currentTime, hz = 46 + speed * 92 + gas * 16; motorOn.a.frequency.setTargetAtTime(hz, t, .12); motorOn.b.frequency.setTargetAtTime(hz * .5, t, .12); motorOn.f.frequency.setTargetAtTime(260 + speed * 900 + gas * 380, t, .1); motorOn.g.gain.setTargetAtTime(.055 + speed * .05 + gas * .035, t, .1);
+  }
   const ready = () => ctx && ctx.state === 'running';
   function motion(speed, turn, grounded) {
     if (!ready()) return; const t = ctx.currentTime, s = Math.min(1, speed / 28);
@@ -30,7 +37,7 @@
   }
   SKI.sound = {
     party,
-    start, motion,
+    start, motion, motor,
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),
     count: go => tone(go ? 1046 : 523, 0, go ? .5 : .18, 'square', .12), jump: () => tone(300, 0, .25, 'sine', .2, 620),
     bonus: () => [784, 988, 1318].forEach((f, i) => tone(f, i * .07)), crash: () => { tone(150, 0, .4, 'sawtooth', .28, 40); tone(90, .05, .4, 'sine', .4, 35); },
@@ -40,6 +47,6 @@
     bump: v => { tone(110, 0, .16, 'sine', Math.min(.35, .1 + v * .2), 45); }, shutter: () => { tone(2400, 0, .03, 'square', .09); tone(1500, .06, .04, 'square', .09); }, ring: () => { tone(440, 0, .5, 'sine', .1); tone(480, 0, .5, 'sine', .1); }, get muted() { return muted; },
     siren: vol => { tone(660, 0, .55, 'triangle', .16 * vol, 670); tone(880, .55, .55, 'triangle', .16 * vol, 870); }, beep: () => tone(980, 0, .09, 'sine', .05),
     finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .13, .3)),
-    volume: v => { muted = !v; level = v || 1; if (master) master.gain.value = .8 * v; }, quiet: () => motion(0, 0, false),
+    volume: v => { muted = !v; level = v || 1; if (master) master.gain.value = .8 * v; }, quiet: () => { motion(0, 0, false); motor(0, -1); },
   };
 })();
