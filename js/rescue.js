@@ -114,7 +114,7 @@
   }
 
   // ---------- parte 1: na pista ----------
-  function slope({ world, course, run, who, gear }) {
+  function slope({ world, course, run, who, gear, outfit }) {
     const scene = world.scene, env = world.env, mine = [], put = o => { scene.add(o); mine.push(o); return o; }, ground = world.ground;
     const things = d => [...course.obstacles, ...course.scenery].filter(o => Math.abs(o.d - d) < 40), all = things(run.d);
     const free = (x, d) => all.reduce((m, o) => Math.min(m, Math.hypot(o.x - x, o.d - d) - o.r * o.size), 9), inner = Math.sign(course.center(run.d) - run.x) || 1;
@@ -129,7 +129,7 @@
     const tilt = (o, p) => { const d = -p.z, h = .9; o.rotation.order = 'YXZ'; return [Math.atan2(ground(p.x, d + h) - ground(p.x, d - h), 2 * h), Math.atan2(ground(p.x + h, d) - ground(p.x - h, d), 2 * h)]; };
     const floor = (r, f) => { const c = Math.cos(r.root.rotation.y), s = Math.sin(r.root.rotation.y), k = r.root.scale.x, p = r.root.position; return clamp((ground(p.x + (f.x * c + f.z * s) * k, -(p.z - f.x * s * k + f.z * c * k)) - p.y) / k, -.4, .4); };
 
-    const hero = K.makeRider(who, gear, env); put(hero.root); hero.root.position.copy(at(0, 0)); { const [a, b] = tilt(hero.root, hero.root.position); hero.root.rotation.set(a, 0, b); }
+    const hero = K.makeRider(who, gear, env, outfit); put(hero.root); hero.root.position.copy(at(0, 0)); { const [a, b] = tilt(hero.root, hero.root.position); hero.root.rotation.set(a, 0, b); }
     // Esquis cruzados na neve, acima do ferido: é assim que se sinaliza um acidente na pista
     const mark = put(new T.Group()); mark.position.copy(at(-.5, -3.2)); const k = hero.root.scale.x;
     hero.planks.forEach((p, i) => { const s = hero.planks.length > 1 ? (i ? 1 : -1) : .3, h = new T.Group(); h.rotation.z = s * .38; h.add(p); p.scale.multiplyScalar(k); p.position.set(0, .55 * k, 0); p.rotation.set(Math.PI / 2, 0, 0); mark.add(h); });
@@ -190,7 +190,7 @@
   const wall = (scene, w, h, m, x, y, z, ry = 0, rx = 0) => { const o = new T.Mesh(new T.PlaneGeometry(w, h), m); o.position.set(x, y, z); o.rotation.set(rx, ry, 0, 'YXZ'); o.receiveShadow = true; scene.add(o); return o; };
 
   // ---------- parte 2: dentro da ambulância ----------
-  function inside({ who }) {
+  function inside({ who, outfit }) {
     const scene = room('#dfe7ec', '#ffffff', '#aeb8c2', 2.3, 1.5, [-.6, 2.4, -1.4]), cam = new T.PerspectiveCamera(62, 1, .05, 60), cream = mat('#eceff1', .6), grey = mat('#b9c2ca', .6), steel = mat('#c9ced6', .3, .7), dark = mat('#2a303a', .7);
     wall(scene, 2.3, 4.6, mat('#79848f', .8), 0, 0, 0, 0, -Math.PI / 2); wall(scene, 2.3, 4.6, cream, 0, 1.95, 0, 0, Math.PI / 2); wall(scene, 4.6, 1.95, cream, -1.15, .975, 0, Math.PI / 2); wall(scene, 4.6, 1.95, cream, 1.15, .975, 0, -Math.PI / 2); wall(scene, 2.3, 1.95, cream, 0, .975, 2.0, Math.PI);
     add(scene, box(.5, .03, 2.8), mat('#fff', .4, 0, { emissive: '#f4fbff', emissiveIntensity: 1.3 }), 0, 1.93, .3).castShadow = false;
@@ -204,7 +204,7 @@
     for (let i = 0; i < 3; i++) { add(scene, soft(.34, .36, .62, .03), grey, .97, 1.66, .1 + i * .66); add(scene, box(.012, .04, .2), dark, .795, 1.6, .1 + i * .66); } add(scene, soft(.42, .8, 1.2, .04), grey, .92, .4, 1.35);
     add(scene, new T.CapsuleGeometry(.09, .5, 6, 14), mat('#2f8f5a', .35, .2), .98, .42, .45); const screen = heart(), mon = add(scene, soft(.36, .28, .1, .03), dark, .8, .98, 1.25, 0, Math.PI - .5); wall(mon, .3, .21, new T.MeshBasicMaterial({ map: screen.map }), 0, 0, .052); wall(mon, .3, .21, mon.children[0].material, 0, 0, -.052, Math.PI);
     add(scene, tube(.012, 2.1), steel, -1.0, 1.86, 0, Math.PI / 2); const drip = new T.Group(); drip.position.set(-.55, 1.88, .5); scene.add(drip); add(drip, box(.5, .015, .015), steel, -.2, 0, 0); add(drip, soft(.13, .22, .04, .03), mat('#e6f3f7', .15, 0, { transparent: true, opacity: .75 }), 0, -.2, 0); add(drip, tube(.004, .75, 6), mat('#dfeef3'), 0, -.67, 0);
-    const hero = K.makeRider(who, null, null), k = hero.u * hero.root.scale.x, cot = stretcher(k); scene.add(hero.root, cot); hero.root.position.y = .62; const wrap = legWrap(hero, 'tala');
+    const hero = K.makeRider(who, null, null, outfit), k = hero.u * hero.root.scale.x, cot = stretcher(k); scene.add(hero.root, cot); hero.root.position.y = .62; const wrap = legWrap(hero, 'tala');
     add(cot, soft(.56 * k, .3 * k, .78 * k, .1 * k), mat('#d8a531', .95), 0, .62 + .1 * k, .0);
     const medic = K.makeRider('adulto', null, null, people.socorrista2, { lite: true, helmet: false, pack: false }); scene.add(medic.root); medic.root.position.set(-.78, 0, .62); medic.root.rotation.y = -Math.PI / 2; add(scene, soft(.42, .44, .5, .04), dark, -.9, .22, .62);
     let siren = 0;

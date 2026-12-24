@@ -6,6 +6,7 @@ require('../js/places.js'); require('../js/course.js');
 // Piloto automático: segue a linha livre entre as bandeiras. sloppy = reage mal, como quem está começando.
 function ride(place, who, gear, sloppy = 0) {
   const c = SKI.makeCourse(place), s = SKI.newRun(c, who, gear);
+  if (!sloppy) s.skiers = []; // o piloto não sabe desviar de gente
   let steer = 0, n = 0;
   while (!s.finished && s.time < 300) {
     if (n++ % (sloppy ? 30 : 6) === 0) {
@@ -14,7 +15,7 @@ function ride(place, who, gear, sloppy = 0) {
       steer = Math.abs(e) < 0.06 ? 0 : SKI.clamp(e * 4, -1, 1);
       if (sloppy) steer = Math.sign(steer);
     }
-    SKI.step(c, s, { steer }, 1 / 120);
+    SKI.step(c, s, { steer, push: s.speed < 8 }, 1 / 120);
   }
   return s;
 }
@@ -32,7 +33,7 @@ test('sem tocar em nada, o esquiador acompanha a pista', () => {
   for (const place of SKI.places) {
     const c = SKI.makeCourse(place), s = SKI.newRun(c, 'adulto'); c.near = () => []; s.skiers = [];
     let off = -99;
-    while (!s.finished) { SKI.step(c, s, {}, 1 / 120); off = Math.max(off, Math.abs(s.x - c.center(s.d)) - c.width(s.d)); }
+    while (!s.finished && s.time < 300) { SKI.step(c, s, { push: s.speed < 8 }, 1 / 120); off = Math.max(off, Math.abs(s.x - c.center(s.d)) - c.width(s.d)); }
     assert.ok(off < 8, `${place.id}: passou ${off.toFixed(1)} m da borda`);
   }
 });
@@ -48,7 +49,6 @@ test('a linha entre as bandeiras nunca tem obstáculo', () => {
 test('cada cor é bem mais inclinada que a anterior', () => {
   const s = SKI.places.map(p => SKI.makeCourse(p).steepest);
   for (let i = 1; i < s.length; i++) assert.ok(s[i] > s[i - 1] * 1.2, s.join(' '));
-  for (const p of SKI.places) { const c = SKI.makeCourse(p); for (let d = 0; d < c.length; d += 5) assert.ok(c.grade(d) > 0, 'nunca sobe'); }
 });
 
 test('bater derruba, custa tempo e o jogo continua', () => {
@@ -67,4 +67,37 @@ test('pular passa por cima da pedra', () => {
   SKI.step(c, s, { jump: true }, 1 / 120);
   while (s.d < rock.d + 3 && !s.down) SKI.step(c, s, {}, 1 / 120);
   assert.equal(s.crashes, 0);
+});
+
+const flat = (grade, change = {}) => { // pista de teste: rampa única, sem nada no caminho
+  const c = SKI.makeCourse({ ...SKI.places[0], path: [[2000, 0, 30, grade / 0.18]], obstacles: {}, ramps: 0, skiers: 0 }); c.near = () => [];
+  return { c, s: Object.assign(SKI.newRun(c, 'adulto'), { d: 300, speed: 15 }, change) };
+};
+const run = (o, seconds, input = {}) => { const all = []; for (let i = 0; i < seconds * 120; i++) all.push(...SKI.step(o.c, o.s, input, 1 / 120)); return all; };
+
+test('velocidade: sobe na descida, cai na subida e quase não muda na reta', () => {
+  const down = flat(0.18), level = flat(0), up = flat(-0.12);
+  for (const o of [down, level, up]) run(o, 3);
+  assert.ok(down.s.speed > 18, 'descida ' + down.s.speed); assert.ok(Math.abs(level.s.speed - 15) < 2, 'reta ' + level.s.speed); assert.ok(up.s.speed < 11.5, 'subida ' + up.s.speed);
+});
+
+test('a descida começa do zero', () => { for (const p of SKI.places) assert.equal(SKI.newRun(SKI.makeCourse(p), 'adulto').speed, 0); });
+
+test('entalado na subida, só sai empurrando com os bastões', () => {
+  const o = flat(-0.18, { speed: 3 }); run(o, 5); assert.equal(o.s.speed, 0);
+  const d = o.s.d; run(o, 3); assert.equal(o.s.d, d); run(o, 4, { push: true }); assert.ok(o.s.d > d + 4, 'andou ' + (o.s.d - d));
+});
+
+test('manobra completa paga; variar no mesmo salto multiplica', () => {
+  const o = flat(0.18, { air: 6, vy: 6, speed: 20 }); SKI.step(o.c, o.s, { trick: true, steer: 1 }, 1 / 120); run(o, 0.75); SKI.step(o.c, o.s, { trick: true, brake: true }, 1 / 120);
+  const land = run(o, 2).find(e => e.type === 'land'); assert.deepEqual(land.names, ['Giro 360', 'Mortal de frente']); assert.equal(land.pay, (25 + 40) * 2); assert.ok(o.s.money >= 130);
+});
+
+test('manobra pedida perto demais do chão vira tombo e não paga', () => {
+  const o = flat(0.18, { air: 0.5, vy: -3, speed: 20 }); SKI.step(o.c, o.s, { trick: true, brake: true }, 1 / 120);
+  assert.ok(run(o, 1).some(e => e.kind === 'trick')); assert.equal(o.s.money, 0);
+});
+
+test('do chão, o botão de manobra salta e cai em pé', () => {
+  for (const who of ['adulto', 'crianca']) for (let n = 0; n < 6; n++) { const o = flat(0.18, { speed: 20, turnNext: n }); SKI.step(o.c, o.s, { trick: true }, 1 / 120); run(o, 1.5); assert.equal(o.s.crashes, 0); assert.ok(o.s.money > 0); }
 });

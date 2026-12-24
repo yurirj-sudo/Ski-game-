@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Morro Abaixo</title>
-<meta name="claude:search" content="Jogo de esqui e snowboard em 3D, em terceira pessoa. O jogador escolhe a cor da pista num mapa ilustrado da montanha (verde, azul, vermelha ou preta), sobe de teleférico e desce desviando de árvores e pedras, passando pelas bandeiras e pulando rampas. Dá para jogar como criança ou adulto, no computador e no celular.">
+<meta name="claude:search" content="Jogo de esqui e snowboard em 3D, em terceira pessoa. O jogador escolhe a cor da pista num mapa ilustrado da montanha (verde, azul, vermelha ou preta), sobe de teleférico e desce desviando de árvores e pedras, passando pelas bandeiras, pulando rampas e fazendo manobras. O dinheiro ganho compra esquis, pranchas e roupas pelo celular do jogo. Dá para jogar como criança ou adulto, no computador e no celular.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&family=Barlow:wght@500;600;700&display=swap">
@@ -28,36 +28,44 @@
 <button id="skip" class="btn light" hidden>Pular subida</button>
 
 <div id="hud" hidden>
-  <div class="bib"><b id="time">0,0</b><span id="flags"></span></div>
+  <div class="bib"><b id="time">0,0</b><span id="flags"></span><span id="money"></span></div>
   <div id="speed"><b>0</b> km/h<span>Inclinação <i id="slope">0°</i></span></div>
-  <div id="progress"><i></i></div>
+  <svg id="minimap" aria-hidden="true"></svg>
   <div id="toast" aria-live="polite"></div>
   <div id="big"></div>
   <p id="hint"></p>
   <button id="touchJump" class="touch">Pular</button>
+  <button id="touchTrick" class="touch">Manobra</button>
   <button id="touchBrake" class="touch">Frear</button>
+  <button id="pushBtn" hidden>Empurrar</button>
+  <button id="rec" hidden><i></i><span id="recTime">0 s</span> Parar</button>
 </div>
 <div id="corner">
   <button id="mute" class="btn light">Som ligado</button>
   <button id="pause" class="btn light" hidden>Pausar</button>
 </div>
 
+<button id="phoneBtn" aria-label="Abrir o celular"><span id="phoneMoney"></span><i></i><i></i><i></i><i></i></button>
+<div id="phone" hidden></div>
+
 <div id="story" hidden><p id="caption" aria-live="polite"></p><button id="skipStory" class="btn">Pular e voltar à pista</button></div>
 
 <div id="dialog" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dt">
   <h2 id="dt"></h2><div id="dbody"></div>
-  <div class="actions"><button id="d1" class="btn"></button><button id="d2" class="btn light">Voltar ao mapa</button></div>
+  <div class="actions"><button id="d1" class="btn"></button><button id="d2" class="btn light">Voltar ao mapa</button><button id="d3" class="btn light">Loja</button></div>
 </div></div>
 <div id="fade"></div>
 
 <script src="js/three.min.js"></script>
 <script src="js/places.js"></script>
 <script src="js/course.js"></script>
+<script src="js/shop.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/rider-data.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/rescue.js"></script>
 <script src="js/map.js"></script>
+<script src="js/phone.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

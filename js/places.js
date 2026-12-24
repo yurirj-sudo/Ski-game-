@@ -22,7 +22,7 @@ SKI.colors = {
 
 // slope: declive médio (0.6 = desce 60 m a cada 100 m). 
 // drop: quanto o lado esquerdo despenca para o vale. Mudou a pista? Suba o version, que zera os recordes dela.
-// path: trechos da pista, de cima para baixo: [comprimento em m, direção em graus (+ direita, - esquerda), meia largura em m, declive x slope].
+// path: trechos da pista, de cima para baixo: [comprimento em m, direção em graus (+ direita, - esquerda), meia largura em m, declive x slope]. Declive 0 é plano e negativo é subida.
 // topSpeed: m/s. grip: aderência (menor = escorrega mais).
 // obstacles: quantidade na pista. medals: tempo final em segundos (ouro, prata, bronze).
 // map: teleférico [x base, y base, x topo, y topo] e traçado da pista no mapa.
@@ -31,10 +31,10 @@ SKI.places = [
     id: 'verde-1', color: 'verde', lift: 'Teleférico fácil', note: 'Larga, suave e quase sem obstáculos.',
     map: { lift: [262, 770, 292, 566] },
     path: [ // três curvas longas e abertas, como um passeio
-      [100, 0, 18, 0.8], [250, 17, 20, 0.9], [110, 0, 22, 1.15], [340, -23, 19, 1], [100, 0, 17, 1.5], [270, 15, 25, 0.8], [130, 0, 20, 1.1]],
-    seed: 11, version: 4, slope: 0.18, drop: 0, topSpeed: 26, grip: 7,
+      [100, 0, 18, 1.2], [250, 17, 20, 0.95], [90, 0, 22, 1.3], [80, 0, 21, 0], [300, -23, 19, 1.1], [70, 0, 18, -0.5], [110, 0, 17, 1.6], [270, 15, 25, 0.8], [130, 0, 20, 1.1]],
+    seed: 11, version: 5, slope: 0.18, drop: 0, topSpeed: 26, grip: 7,
     gateSpacing: 105, gateHalf: 4.8, obstacles: { snowman: 5, rock: 4 }, ramps: 3, skiers: 2,
-    forest: 620, sideRocks: 20, medals: [58, 66, 80],
+    forest: 620, sideRocks: 20, medals: [66, 76, 92],
     look: { clouds: .3, skyTop: '#1d62b5', skyLow: '#b9daf0', fog: '#dcebf4', sun: '#fff0d2', sunPower: 2.4, sunDir: [-0.75, 0.62, 0.25],
       ambient: '#a9c9f0', ground: '#dbe6f2', ambientPower: 1.35, near: 90, far: 330, flakes: 170 },
   },
@@ -42,11 +42,11 @@ SKI.places = [
     id: 'azul-1', color: 'azul', lift: 'Teleférico médio', note: 'No meio da floresta, com curvas e as primeiras ladeiras.',
     map: { lift: [412, 770, 402, 440] },
     path: [ // serpentina apertada na mata, uma reta e depois uma travessia longa para a direita
-      [80, 0, 14, 0.8], [100, 25, 13, 1.1], [100, -27, 12, 0.9], [100, 27, 12, 1.2], [100, -25, 13, 0.8], [210, 0, 16, 1.45], [330, 31, 13, 0.8],
+      [80, 0, 14, 1], [100, 25, 13, 1.1], [100, -27, 12, 0.9], [100, 27, 12, 1.2], [100, -25, 13, 0.8], [210, 0, 16, 1.45], [80, 10, 15, 0], [300, 31, 13, 0.9], [75, 12, 14, -0.4],
       [130, -10, 15, 1.5], [90, 22, 13, 0.8], [90, -28, 13, 1.1], [270, -12, 17, 1]],
-    seed: 24, version: 4, slope: 0.32, drop: 0.18, topSpeed: 33, grip: 7,
+    seed: 24, version: 5, slope: 0.32, drop: 0.18, topSpeed: 33, grip: 7,
     gateSpacing: 108, gateHalf: 4, obstacles: { pine: 14, rock: 7, log: 6 }, ramps: 4, skiers: 3,
-    forest: 1750, sideRocks: 30, medals: [58, 69, 88],
+    forest: 1750, sideRocks: 30, medals: [62, 74, 94],
     look: { clouds: .75, skyTop: '#2b6cae', skyLow: '#c9deec', fog: '#d6e4ea', sun: '#ffeccb', sunPower: 2.5, sunDir: [0.8, 0.5, 0.1],
       ambient: '#a6c4e6', ground: '#d6dfe8', ambientPower: 1.3, near: 80, far: 300, flakes: 170 },
   },
@@ -54,11 +54,11 @@ SKI.places = [
     id: 'vermelha-1', color: 'vermelha', lift: 'Teleférico difícil', note: 'Paredões com gelo no fim da tarde. Escorrega nas curvas.',
     map: { lift: [712, 770, 690, 392] },
     path: [ // travessia para a esquerda, paredão, cotovelo para a direita e volta fechada
-      [90, 0, 14, 0.7], [350, -33, 15, 0.85], [160, 8, 12, 1.5], [120, 35, 13, 0.7], [260, 0, 11.5, 1.45], [400, 31, 16, 0.85], [130, -35, 12.5, 1.25],
+      [90, 0, 14, 0.7], [350, -33, 15, 0.85], [160, 8, 12, 1.5], [70, 20, 13, 0], [120, 35, 13, 0.7], [240, 0, 11.5, 1.45], [80, 14, 14, -0.32], [400, 31, 16, 0.85], [130, -35, 12.5, 1.25],
       [240, -5, 13, 1.35], [200, 20, 15, 0.8]],
-    seed: 37, version: 4, slope: 0.47, drop: 0.4, topSpeed: 39, grip: 4.5, ice: true,
+    seed: 37, version: 5, slope: 0.47, drop: 0.4, topSpeed: 39, grip: 4.5, ice: true,
     gateSpacing: 120, gateHalf: 3.8, obstacles: { rock: 18, pine: 8, log: 4 }, ramps: 5, skiers: 4,
-    forest: 850, sideRocks: 125, medals: [67, 80, 100],
+    forest: 850, sideRocks: 125, medals: [66, 80, 100],
     look: { clouds: .7, skyTop: '#3c5f9c', skyLow: '#f3c79c', fog: '#dcc8c2', sun: '#ffbe85', sunPower: 2.9, sunDir: [-0.85, 0.36, 0.2],
       ambient: '#93a9dc', ground: '#c9bfd0', ambientPower: 1.15, near: 80, far: 310, flakes: 170 },
   },
@@ -66,11 +66,11 @@ SKI.places = [
     id: 'preta-1', color: 'preta', lift: 'Teleférico muito difícil', note: 'Do alto do pico: paredões quase sem fim, estreita e nevando.',
     map: { lift: [562, 770, 508, 226] },
     path: [ // corredor reto, zigue-zague, bacia aberta, travessia no penhasco e mais um paredão
-      [70, 0, 12, 0.6], [400, 0, 10, 1.3], [90, 29, 10.5, 0.75], [90, -31, 10.5, 0.75], [90, 27, 11, 0.9], [260, -6, 17, 1.4], [330, -34, 11.5, 0.8],
-      [190, 0, 10, 1.55], [120, 33, 12, 0.75], [100, -30, 12, 0.85], [420, 6, 14, 1.15], [190, -10, 15, 0.8]],
-    seed: 53, version: 4, slope: 0.63, drop: 0.65, topSpeed: 43, grip: 5, ice: true,
+      [70, 0, 12, 0.6], [400, 0, 10, 1.3], [110, 21, 11.5, 0.7], [100, -28, 11.5, 0.75], [90, 27, 11, 0.9], [240, -6, 17, 1.4], [90, -12, 15, -0.27], [310, -34, 11.5, 0.8],
+      [190, 0, 10, 1.55], [60, 14, 12, 0], [120, 33, 12, 0.75], [100, -30, 12, 0.85], [420, 6, 14, 1.15], [190, -10, 15, 0.8]],
+    seed: 53, version: 5, slope: 0.63, drop: 0.65, topSpeed: 40, grip: 5.6, pull: 11, ice: true,
     gateSpacing: 135, gateHalf: 3.6, obstacles: { rock: 30, log: 6 }, ramps: 6, skiers: 4,
-    forest: 380, sideRocks: 320, medals: [68, 82, 106],
+    forest: 380, sideRocks: 320, medals: [74, 88, 112],
     look: { clouds: 1.15, haze: 1.15, skyTop: '#4d6384', skyLow: '#a9b9cd', fog: '#a9bace', sun: '#e6ecff', sunPower: 1.9, sunDir: [0.6, 0.6, -0.1],
       ambient: '#8fa6d4', ground: '#93a3c0', ambientPower: 1.3, near: 45, far: 220, flakes: 700 },
   },

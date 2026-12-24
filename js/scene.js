@@ -294,7 +294,7 @@
   });
 
   // Olha para -z. kind: adulto ou crianca; gear: esqui, snowboard ou null (a pé). lite: menos detalhe, para figurantes
-  function makeRider(kind, gear, env = null, outfit = outfits[kind], { lite = false, helmet = true, pack = true } = {}) {
+  function makeRider(kind, gear, env = null, outfit = SKI.wallet?.look(kind, gear) || outfits[kind], { lite = false, helmet = true, pack = true } = {}) {
     const kid = kind === 'crianca', board = gear === 'snowboard', B = loadBody(lite ? 'adultoLeve' : kind), { J, u } = B;
     const root = new T.Group(), body = new T.Group(); root.add(body);
     root.scale.setScalar(SKI.characters[kind].height / B.H);
@@ -328,12 +328,12 @@
     const planks = [], k = u;
     if (board) {
       const g = new T.Group(); body.add(g); g.scale.setScalar(k);
-      mesh(plank(1.52, .148, .125, true), hard('#2b2350', .22), 0, .022, 0, g); mesh(plank(1.1, .07, .05, true), hard('#d9742b', .3), 0, .027, 0, g);
+      mesh(plank(1.52, .148, .125, true), hard(outfit.board || '#2b2350', .22), 0, .022, 0, g); mesh(plank(1.1, .07, .05, true), hard(outfit.boardTop || '#d9742b', .3), 0, .027, 0, g);
       for (const s of [-1, 1]) { mesh(box(.27, .03, .12), boot, 0, .045, s * .27, g); mesh(box(.02, .17, .11), boot, -.12, .13, s * .27, g).rotation.z = .2; }
       planks.push(g);
     } else if (gear) for (const s of [-1, 1]) {
       const g = new T.Group(); body.add(g); g.scale.setScalar(k);
-      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g); mesh(box(.034, .006, .95), hard('#20242e', .3), 0, .031, -.18, g);
+      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g); mesh(box(.034, .006, .95), hard(outfit.stripe || '#20242e', .3), 0, .031, -.18, g);
       mesh(box(.06, .035, .08), boot, 0, .045, -.17, g); mesh(box(.06, .045, .09), boot, 0, .05, .16, g);
       planks.push(g);
     }
@@ -401,30 +401,36 @@
     const E = new T.Euler(), turnTo = (q, x, y = 0, z = 0) => q.setFromEuler(E.set(x, y, z, 'YXZ')), LEG = rest.thighL.l1 + rest.thighL.l2;
 
     // Postura de quem desce. crouch, brake e air de 0 a 1, turn de -1 a 1
-    const pose = { crouch: .3, turn: 0, brake: 0, air: 0 };
+    const pose = { crouch: .3, turn: 0, brake: 0, air: 0, push: 0, grab: 0, eagle: 0 };
     function update(target, dt, t) {
       const ease = 1 - Math.exp(-dt * 10);
       for (const n in pose) pose[n] += ((target[n] || 0) - pose[n]) * ease;
-      const { crouch, turn, brake, air } = pose, bend = Math.abs(turn), sole = (.072 + .022 + lift) * u, high = sole + LEG * (.945 - crouch * .27 - bend * .07 - air * .16);
+      const { crouch, turn, brake, air, push, grab, eagle } = pose, ph = target.phase || 0, back = push * (1 - Math.cos(ph)) / 2, bend = Math.abs(turn), sole = (.072 + .022 + lift) * u, high = sole + LEG * (.945 - crouch * .27 - bend * .07 - air * .16 - grab * .2 - back * .06);
       body.rotation.z = -turn * .5; S.free = false;
       if (board) {
         const yaw = -brake * 1.2, look = -1.22;
         planks[0].rotation.y = yaw; planks[0].rotation.z = turn * .1;
-        S.hip.set(-.035 * u - crouch * .13 * u + turn * .10 * u, high - .02 * u, .02 * u); turnTo(S.q, -.18 - crouch * .28, look + yaw * .55, 0); turnTo(S.bend, -.08 - crouch * .34 + turn * .12, .22, 0); turnTo(S.look, .16 + crouch * .42, .86 - yaw * .3, 0);
+        S.hip.set(-.035 * u - crouch * .13 * u + turn * .10 * u, high - .02 * u, .02 * u); turnTo(S.q, -.18 - crouch * .28, look + yaw * .55, 0); turnTo(S.bend, -.08 - crouch * .34 + turn * .12 - grab * .45, .22 + push * Math.sin(ph) * .5, 0); turnTo(S.look, .16 + crouch * .42, .86 - yaw * .3, 0);
         [-1, 1].forEach((s, i) => {
           S.foot[i].set(0, sole, s * .27 * u).applyAxisAngle(UP, yaw); S.knee[i].set(1, .15, s * .42).applyAxisAngle(UP, yaw); turnTo(S.sole[i], 0, -Math.PI / 2 - s * .22 + yaw);
           S.hand[i].set((.16 + turn * .10) * u, (-.33 + air * .20 + bend * .05 + s * turn * .05) * u, s * (.27 + bend * .07 + air * .08) * u); S.elbow[i].set(-.7, -.5, s * .5);
+          if (push > .01) S.hand[i].x += Math.sin(ph) * s * .25 * push * u;
+          if (grab > .01) S.hand[i].lerp(tmp.set(i ? .2 * u : -.1 * u, (i ? -.56 : .42) * u, (i ? .06 : -.3) * u), grab); // uma mão na prancha, a outra no alto
+          if (eagle > .01) S.hand[i].lerp(tmp.set(-.1 * u, .4 * u, s * .4 * u), eagle);
         });
       } else {
         const wide = (.125 + brake * .13) * u, wedge = brake * .4;
-        S.hip.set(turn * .10 * u, high, (.015 + crouch * .15) * u); turnTo(S.q, -.14 - crouch * .42, turn * .12, turn * .12); turnTo(S.bend, -.10 - crouch * .56, turn * .16, turn * .24); turnTo(S.look, .10 + crouch * .72, -turn * .22, turn * .10);
+        S.hip.set(turn * .10 * u, high, (.015 + crouch * .15) * u); turnTo(S.q, -.14 - crouch * .42, turn * .12, turn * .12); turnTo(S.bend, -.10 - crouch * .56 - back * .5 - grab * .5, turn * .16, turn * .24); turnTo(S.look, .10 + crouch * .72 + back * .35 + grab * .3, -turn * .22, turn * .10);
         [-1, 1].forEach((s, i) => {
           const inside = Math.max(0, s * turn); // perna de dentro da curva dobra mais
-          S.foot[i].set(s * wide, sole + inside * .05 * u, -inside * .07 * u); S.knee[i].set(-s * wedge * .4 + turn * .25, 0, -1); turnTo(S.sole[i], 0, -s * wedge * -1);
-          if (planks[i]) { planks[i].position.set(S.foot[i].x, inside * .05 * u, S.foot[i].z); planks[i].rotation.y = s * wedge; }
+          S.foot[i].set(s * (wide + eagle * .34 * u), sole + (inside * .05 + eagle * .16) * u, -inside * .07 * u); S.knee[i].set(-s * wedge * .4 + turn * .25, 0, -1); turnTo(S.sole[i], 0, -s * wedge * -1);
+          if (planks[i]) { planks[i].position.set(S.foot[i].x, S.foot[i].y - sole, S.foot[i].z); planks[i].rotation.y = s * (wedge - eagle * .35); }
           const tuck = Math.max(0, crouch - .45) / .55, sway = Math.sin(t * 2.3 + i * 2) * .012;
           S.hand[i].set(s * (.13 - tuck * .22 + air * .16 + bend * .05) * u, (-.30 + tuck * .20 + air * .16 - inside * .10 + sway) * u, (-.30 - tuck * .11 + inside * .06 - Math.max(0, -s * turn) * .05) * u); S.elbow[i].set(s * (1 - tuck * .6), -.55, .75);
           S.pole[i].set(-s * (.12 + air * .3), .62 - tuck * .52, -.72 - tuck * .2).normalize();
+          if (push > .01) { S.hand[i].lerp(tmp.set(s * .08 * u, (-.16 - back * .3) * u, (-.36 + back * .62) * u), push); S.pole[i].set(0, .9 - back * .35, -.12 - back * .75).normalize(); }
+          if (grab > .01) S.hand[i].lerp(tmp.set(s * (i ? .02 : .3) * u, (i ? -.56 : .36) * u, -.05 * u), grab);
+          if (eagle > .01) S.hand[i].lerp(tmp.set(s * .42 * u, .3 * u, -.05 * u), eagle);
         });
       }
       solve(S);
@@ -605,5 +611,5 @@
     return { scene, env, sun, others, ground, track, puff, update, markGate, dispose };
   }
 
-  Object.assign(SKI, { makeWorld, makeRider });
+  Object.assign(SKI, { makeWorld, makeRider, outfits });
 })();

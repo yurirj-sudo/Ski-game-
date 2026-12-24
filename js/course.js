@@ -15,11 +15,22 @@
 
   // Tamanho de cada obstáculo: r = raio de colisão, h = altura (dá para pular se estiver acima dela)
   const KINDS = {
-    rock: { r: 0.85, h: 0.75 }, log: { r: 1.1, h: 0.55 }, snowman: { r: 0.55, h: 1.4 },
+    rock: { r: 0.85, h: 0.66 }, log: { r: 1.1, h: 0.55 }, snowman: { r: 0.55, h: 1.4 },
     pine: { r: 0.5, h: 9 },
   };
   const RAMP = { half: 2.6, length: 6, height: 1.35 };
   const GATE_PENALTY = 3, JUMP_BONUS = 1;
+  // O mundo do jogo é maior e mais rápido que o real, para dar emoção; o velocímetro mostra a velocidade que se sente
+  const KMH = 3.6 * 0.45;
+  // Neve: PULL = força da ladeira, RUB = atrito. No plano quase não perde velocidade; na subida a ladeira puxa para trás
+  const PULL = 12, RUB = 0.02;
+  // Manobras no ar. time = segundos para completar; turn = giros em volta do corpo, flip = mortais (+ de costas)
+  const TRICKS = {
+    pegada: { name: 'Pegada', time: 0.36, pay: 15 }, aguia: { name: 'Águia', time: 0.4, pay: 15 },
+    giro: { name: 'Giro 360', time: 0.5, pay: 25, turn: 1 }, costas: { name: 'Mortal de costas', time: 0.62, pay: 40, flip: 1 }, frente: { name: 'Mortal de frente', time: 0.62, pay: 40, flip: -1 },
+    giro720: { name: 'Giro 720', time: 0.85, pay: 60, turn: 2 }, parafuso: { name: 'Parafuso', time: 0.95, pay: 80, turn: 1, flip: 1 },
+  };
+  const FREE = ['costas', 'giro720', 'pegada', 'parafuso', 'aguia', 'giro']; // sem direção: vai alternando o que couber no salto
 
   // d = metros percorridos ladeira abaixo; x = posição lateral
   function makeCourse(place) {
@@ -133,19 +144,29 @@
     return 0;
   }
 
-  function newRun(course, characterId, gearId = 'esqui') {
+  function newRun(course, characterId, gearId = 'esqui', extra = {}) {
     const c = SKI.characters[characterId], g = SKI.gear[gearId];
     return {
       characterId, gearId,
-      body: { radius: c.radius, turn: c.turn * g.turn, topSpeed: c.topSpeed * g.topSpeed, jump: c.jump * g.jump, grip: course.place.grip * g.grip, powder: g.powder },
-      x: 0, d: 0, speed: 5, heading: 0, travel: 0,
-      air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false,
+      body: { radius: c.radius, turn: c.turn * g.turn * (extra.turn || 1), topSpeed: c.topSpeed * g.topSpeed * (extra.speed || 1), jump: c.jump * g.jump * (extra.jump || 1), grip: course.place.grip * g.grip, powder: g.powder },
+      x: 0, d: 0, speed: 0, heading: 0, travel: 0,
+      air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false, push: 0, trick: null, combo: [], turnNext: 0, streak: 0, money: 0,
       time: 0, down: 0, safe: 0, nextGate: 0, passed: 0, missed: 0, jumps: 0, crashes: 0, finished: false,
       skiers: course.skiers.map(s => ({ ...s, d: s.d0, x: course.center(s.d0), t: 0, heading: 0 })),
     };
   }
 
   const rampPop = v => 2.6 + Math.min(v, 36) * 0.12;
+  // Tempo que falta no ar, para saber o que ainda dá para fazer
+  const airLeft = s => (s.vy + Math.sqrt(s.vy * s.vy + 27 * s.air)) / 13.5;
+  function startTrick(s, input, events) {
+    const left = airLeft(s), steer = input.steer || 0; let id;
+    if (input.brake) id = 'frente';
+    else if (Math.abs(steer) > 0.3) id = 'giro';
+    else { for (let i = 0; i < FREE.length && !id; i++) { const n = FREE[s.turnNext++ % FREE.length]; if (TRICKS[n].time < left * 0.95) id = n; } if (!id) return; }
+    const t = TRICKS[id]; s.trick = { id, t: 0, time: Math.max(t.time, Math.min(t.time * 1.35, left * 0.8)), side: steer < 0 ? -1 : 1 };
+    events.push({ type: 'trick', id, name: t.name });
+  }
   const total = s => Math.max(0, s.time + s.missed * GATE_PENALTY - s.jumps * JUMP_BONUS);
 
   // Avança a descida em dt segundos. input: { steer: -1..1, brake, jump }. Devolve os eventos do passo.
@@ -163,7 +184,7 @@
 
     if (s.down > 0) {
       s.down -= dt; s.air = Math.max(0, s.air - 5 * dt);
-      if (s.down <= 0) { s.down = 0; s.speed = 9; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
+      if (s.down <= 0) { s.down = 0; s.speed = 3; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
       return events;
     }
 
@@ -172,7 +193,8 @@
     const bend = course.bend(s.d + s.speed * 0.42); // sem comando, os esquis acompanham a pista em vez de seguir reto para fora dela
     s.brake = s.finished ? s.d > course.length + 12 : !!input.brake;
     s.straight = steer || s.brake ? 0 : s.straight + dt;
-    s.tuck = s.straight > 0.35 && s.speed > 8;
+    s.tuck = s.straight > 0.6 && s.speed > 14;
+    s.push = input.push && !s.finished && !flying && s.speed < 10 && !s.brake ? s.push + dt : 0;
 
     if (steer) s.heading += steer * c.turn * (flying ? 0.45 : 1) * dt;
     else {
@@ -185,13 +207,15 @@
 
     const side = Math.abs(s.x - course.center(s.d)) - course.width(s.d);
     if (!flying) {
-      const pull = 6 + 7 * p.slope, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
-      const local = clamp(course.grade(s.d) / p.slope, 0.65, 1.45); // no paredão acelera, no patamar perde
-      let a = pull * local * Math.cos(s.travel) - pull * (s.speed / top) ** 2;
+      const G = p.pull || PULL, sin = g => g / Math.hypot(1, g), fall = sin(course.grade(s.d)) * Math.cos(s.travel - bend), top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
+      // Vento: segura na velocidade máxima da pista; no plano pesa pouco, para a velocidade se manter
+      const wind = G * (sin(p.slope) - RUB) * (s.speed / top) ** 2 * (0.12 + 0.88 * smooth(0, 0.5, fall / p.slope));
+      let a = G * fall - (s.speed > 0.05 || fall > 0 ? G * RUB : 0) - wind;
+      if (s.push) a += Math.max(0, Math.sin(s.push * 7.5)) * 11 * (1 - s.speed / 10); // uma bastonada a cada 0,8 s
       a -= Math.abs(Math.sin(s.travel - bend)) * s.speed * 0.1;
       if (s.brake) a -= p.ice ? 9 : 13;
       if (side > 0) a -= s.speed * 0.42 * c.powder;
-      s.speed = Math.max(s.finished && s.d > course.length + 12 ? 0 : 2.5, s.speed + a * dt);
+      s.speed = Math.max(0, s.speed + a * dt); // na subida pode parar de vez: aí é empurrar
     }
 
     s.x += Math.sin(s.travel) * s.speed * dt;
@@ -207,6 +231,11 @@
       s.vy = c.jump + (s.onRamp ? rampPop(s.speed) * 0.5 : 0); s.fromRamp = s.onRamp; s.onRamp = false;
       s.air += 0.01; s.airTime = 0; events.push({ type: 'takeoff', ramp: s.fromRamp });
     }
+    if (input.trick && !s.finished) {
+      if (!flying && !s.onRamp) { s.vy = c.jump * 1.08; s.air += 0.01; s.airTime = 0; events.push({ type: 'takeoff', ramp: false }); } // do chão: salta já emendando a manobra
+      if (s.air > 0 && !s.onRamp && !s.trick) startTrick(s, input, events);
+    }
+    if (s.trick && (s.trick.t += dt) >= s.trick.time) { s.combo.push(s.trick.id); s.trick = null; }
     if (!s.onRamp && (s.air > 0 || s.vy > 0)) {
       s.vy -= 13.5 * dt; s.air += s.vy * dt; s.airTime += dt;
       if (s.air <= 0) {
@@ -214,14 +243,19 @@
         const bonus = s.fromRamp && s.airTime > 0.6 && !s.finished;
         if (bonus) s.jumps++;
         s.fromRamp = false;
-        events.push({ type: 'land', bonus });
+        // Manobra pela metade: quase pronta ainda passa, senão é tombo
+        const half = s.trick, missed = half && half.t < half.time * 0.8; if (half && !missed) s.combo.push(half.id);
+        s.trick = null;
+        const kinds = new Set(s.combo).size, pay = missed ? 0 : s.combo.reduce((m, id) => m + TRICKS[id].pay, 0) * (kinds > 1 ? kinds : 1), names = s.combo.map(id => TRICKS[id].name); s.combo = [];
+        if (missed && !s.safe) { s.down = 1.5; s.speed = 0; s.crashes++; s.streak = 0; events.push({ type: 'crash', kind: 'trick', speed: 0 }); return events; }
+        if (pay) s.money += pay; events.push({ type: 'land', bonus, pay, names });
       }
     }
 
     while (s.nextGate < course.gates.length && s.d >= course.gates[s.nextGate].d) {
       const g = course.gates[s.nextGate++], ok = Math.abs(s.x - g.x) < g.half;
-      if (ok) { s.passed++; s.speed += 0.8; } else s.missed++;
-      events.push({ type: ok ? 'gate' : 'miss', gate: g });
+      let pay = 0; if (ok) { s.passed++; s.streak++; s.speed += 0.5; pay = s.streak % 5 ? 5 : 20; s.money += pay; } else { s.missed++; s.streak = 0; }
+      events.push({ type: ok ? 'gate' : 'miss', gate: g, pay, streak: s.streak });
     }
     if (!s.finished && s.d >= course.length) { s.finished = true; events.push({ type: 'finish' }); }
 
@@ -229,7 +263,7 @@
       const hit = course.near(s.d).find(o => s.air < o.h * o.size && Math.hypot(o.x - s.x, o.d - s.d) < o.r * o.size + c.radius)
         || s.skiers.find(k => s.air < 1.5 && Math.hypot(k.x - s.x, k.d - s.d) < 0.5 + c.radius);
       if (hit) {
-        const speed = s.speed; s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++;
+        const speed = s.speed; s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++; s.trick = null; s.combo = []; s.streak = 0;
         events.push({ type: 'crash', kind: hit.kind || 'skier', speed });
       }
     }
@@ -238,5 +272,5 @@
 
   const medal = (place, t) => ['ouro', 'prata', 'bronze'][place.medals.findIndex(m => t <= m)] || null;
 
-  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS });
+  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS, KMH, TRICKS, airLeft });
 })();
