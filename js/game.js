@@ -3,15 +3,16 @@
   const $ = id => document.getElementById(id), K = SKI, body = document.body;
   const store = K.store, wallet = K.wallet;
   const WORTH = { verde: 1, azul: 1.5, vermelha: 2, preta: 3 }, PRIZE = { ouro: 100, prata: 60, bronze: 30 }, ALL_GATES = 50; // pista mais difícil paga mais
-  const pick = store.get('escolhas', {});
-  if (!K.characters[pick.who]) pick.who = 'crianca';
-  if (!K.gear[pick.gear]) pick.gear = 'esqui';
+  const pick = {}, prefs = K.prefs;
+  const readPick = () => { Object.assign(pick, store.get('escolhas', {})); if (!K.characters[pick.who]) pick.who = 'crianca'; if (!K.gear[pick.gear]) pick.gear = 'esqui'; if (!['cheia', 'privada'].includes(pick.crowd)) pick.crowd = 'cheia'; };
+  readPick();
+  // Descida nova, já com a velocidade e a curva das configurações
+  const fresh = () => { const r = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); r.body.topSpeed *= prefs.num('esquiar'); r.body.turn *= prefs.num('curva'); return r; };
   let color = null, place = null, state = 'map';
   const degrees = g => Math.round(Math.atan(g) * 180 / Math.PI) + '°';
-  if (!['cheia', 'privada'].includes(pick.crowd)) pick.crowd = 'cheia';
   const steepest = Object.fromEntries(K.places.map(p => [p.id, degrees(K.makeCourse(p).steepest)]));
   const fmt = t => t.toFixed(1).replace('.', ',');
-  const recordKey = p => `${p.id}v${p.version}-${pick.who}-${pick.gear}${pick.crowd === 'privada' ? '-privada' : ''}`;
+  const recordKey = p => `${p.id}v${p.version}-${pick.who}-${pick.gear}${pick.crowd === 'privada' ? '-privada' : ''}${prefs.get('esquiar') === 'normal' ? '' : '-' + prefs.get('esquiar')}`; // cada velocidade tem o seu recorde
 
   // ---------- mapa ----------
   $('colors').innerHTML = Object.entries(K.colors).map(([id, c]) => `<button data-v="${id}" style="--c:${c.hex}"><i></i><span><b>${c.name}</b><span>${c.level}</span></span></button>`).join('');
@@ -27,6 +28,7 @@
     place = K.places.find(p => p.color === color) || null;
     K.map.show(color); K.map.stand(place, pick.who, pick.gear);
     const c = K.characters[pick.who], g = K.gear[pick.gear], best = place && store.get('recorde', {})[recordKey(place)];
+    $('lc').textContent = K.player.name ? `${K.player.name}, escolha a cor da pista` : 'Escolha a cor da pista';
     $('about').textContent = place
       ? `${place.note} Inclinação de até ${steepest[place.id]}. Toque em Subir no mapa para pegar o ${place.lift.toLowerCase()}.${pick.crowd === 'cheia' ? ' Desvie de quem desce.' : ''}${best ? ` Seu recorde: ${fmt(best)} s.` : ''}`
       : `${c.name} ${c.note}. ${g.name} ${g.note}.`;
@@ -45,7 +47,7 @@
     $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s) || !!home;
     $('home').hidden = s !== 'home'; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
     $('phoneBtn').hidden = !['map', 'count', 'run', 'home'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
-    $('pause').hidden = !['count', 'run', 'home'].includes(s);
+    $('pause').hidden = !['count', 'run', 'home'].includes(s); $('setup').hidden = s !== 'map';
     $('skip').hidden = s !== 'lift';
   }
   let skip = null, home = null, house = null;
@@ -94,7 +96,7 @@
   function startRun() {
     if (!renderer) return no3D();
     story?.end(); story = null; storyAt = 0; $('story').hidden = true;
-    run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); earned = 0; $('pushBtn').hidden = true; wait = 3.4; camera.near = .2; acc = shake = lean = lastHeading = 0; kit.length = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
+    run = fresh(); earned = 0; $('pushBtn').hidden = true; wait = 3.4; camera.near = .2; acc = shake = lean = lastHeading = 0; kit.length = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('dialog').hidden = true; $('toast').className = ''; $('big').textContent = '';
     touchy();
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
@@ -106,10 +108,10 @@
   // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
     if (house) house.visible = run.d < 170;
-    const back = 4.4 + run.speed * .03, bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
+    const back = (4.4 + run.speed * .03) * prefs.num('camera'), bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
     const x = run.x - Math.sin(angle) * back, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
     const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
-    goal.set(x, Math.max(world.ground(x, d) + 1.75, y + 2.7) + run.air * .15, -d);
+    goal.set(x, Math.max(world.ground(x, d) + 1.75, y + 1.3 + 1.4 * prefs.num('camera')) + run.air * .15, -d);
     if (snap) cam.copy(goal);
     cam.x += (goal.x - cam.x) * ease(9); cam.y += (goal.y - cam.y) * ease(13); cam.z = goal.z;
     cam.y = Math.max(cam.y, world.ground(cam.x, d) + .9);
@@ -257,14 +259,14 @@
     K.sound.start(); setState('travel'); $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on'); keys.clear(); touches.clear(); touchy();
     setTimeout(() => {
       story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
-      run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
+      run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
       home = K.makeVisit({ world, house: K.houses.minha(world), who: pick.who, hurt }, {
-        running: () => pick.pace === 'correr', toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
+        running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
-      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
     }, 430);
   }
   // Sinuca e fliperama: a casa espera enquanto a partida corre
@@ -276,8 +278,8 @@
   $('goHome').onclick = () => { if (state === 'map') goHome(); };
   $('legSkip').onclick = () => home?.heal();
   // Andar ou correr dentro de casa: a escolha fica guardada
-  const setPace = v => { pick.pace = v === 'correr' ? v : 'andar'; for (const b of $('pace').children) b.setAttribute('aria-pressed', b.dataset.v === pick.pace); store.set('escolhas', pick); };
-  $('pace').onclick = e => { const b = e.target.closest('button'); if (b) setPace(b.dataset.v); }; setPace(pick.pace);
+  const setPace = v => { if (v) prefs.set('casa', v); for (const b of $('pace').children) b.setAttribute('aria-pressed', b.dataset.v === prefs.get('casa')); };
+  $('pace').onclick = e => { const b = e.target.closest('button'); if (b) setPace(b.dataset.v); }; setPace();
   const roomList = on => { $('rooms').hidden = !on; $('goTo').setAttribute('aria-expanded', on); };
   $('goTo').onclick = () => {
     if (!$('rooms').hidden) return roomList(false);
@@ -286,7 +288,7 @@
   // Sai de casa: larga o equipamento na neve, calça e desce a montanha
   function leaveHome({ gear, x, d }) {
     pick.gear = gear; store.set('escolhas', pick); drawOptions(); house = home.group; home.sleep(); home = null; world.scene.remove(rider.root); rider = K.makeRider(pick.who, gear, world.env); world.scene.add(rider.root);
-    run = K.newRun(course, pick.who, gear, wallet.bonus(gear)); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
+    run = fresh(); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
     rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
     setState('run'); placeCamera(1, true); hud();
@@ -366,7 +368,7 @@
     canShoot: () => phoneFrom !== 'map' && !!world,
     aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
     snap: rect => { render(); return grab(rect, 640).toDataURL('image/jpeg', .84); },
-    changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)).body; drawRider(0); } },
+    changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
     close: () => closePhone(),
   });
   function openPhone(app) {
@@ -394,7 +396,7 @@
   // ---------- fim, pausa ----------
   let action = null, extra = null;
   function dialog(title, html, button, fn) {
-    $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
+    $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('d2').hidden = false; $('d4').hidden = true; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
   function finish() {
     if (place.free) {
       setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money);
@@ -405,7 +407,7 @@
     const prize = m ? pay(PRIZE[m]) : 0, full = run.missed ? 0 : pay(ALL_GATES);
     setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money);
     const next = m === 'ouro' ? null : place.medals[m === 'prata' ? 0 : m === 'bronze' ? 1 : 2], nextName = m === 'prata' ? 'ouro' : m === 'bronze' ? 'prata' : 'bronze';
-    dialog(m ? `Medalha de ${m}` : 'Chegou!', `<dl><dt>Descida</dt><dd>${fmt(run.time)} s</dd>
+    dialog(m ? `Medalha de ${m}${K.player.name ? `, ${K.player.name}` : ''}!` : 'Chegou!', `<dl><dt>Descida</dt><dd>${fmt(run.time)} s</dd>
       <dt>Bandeiras perdidas: ${run.missed}</dt><dd>+${run.missed * K.GATE_PENALTY} s</dd><dt>Rampas bem saltadas: ${run.jumps}</dt><dd>−${run.jumps * K.JUMP_BONUS} s</dd>
       <dt class="total">Tempo final</dt><dd class="total">${fmt(t)} s</dd></dl>
       <dl class="gain"><dt>Bandeiras e manobras</dt><dd>${K.cash(earned - prize - full)}</dd>${prize ? `<dt>Medalha de ${m}</dt><dd>${K.cash(prize)}</dd>` : ''}${full ? `<dt>Todas as bandeiras</dt><dd>${K.cash(full)}</dd>` : ''}<dt>Seu dinheiro agora</dt><dd>${K.cash(wallet.money)}</dd></dl>
@@ -415,21 +417,45 @@
   let resume = 'run';
   function pause() {
     if (!['run', 'count', 'home'].includes(state)) return;
-    const inside = state === 'home'; resume = state; setState('pause'); K.sound.quiet(); keys.clear(); touches.clear();
+    resume = state; setState('pause'); K.sound.quiet(); keys.clear(); touches.clear(); pauseMenu();
+  }
+  function pauseMenu() {
+    const inside = resume === 'home';
     dialog('Pausado', inside ? '<p>Ande pela casa e use os botões que aparecem perto das coisas. O equipamento fica no armário do quarto.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
     if (place.free && !inside) { extra = () => goHome(); $('d3').textContent = 'Voltar para a mansão'; $('d3').hidden = false; }
+    $('d4').hidden = false;
+  }
+  // ---------- nome e configurações ----------
+  function applySettings() { K.sound.volume(prefs.num('som')); $('mute').textContent = prefs.get('som') === 'mudo' ? 'Som desligado' : 'Som ligado'; setPace(); if (run && course && ['pause', 'run', 'count'].includes(state)) run.body = fresh().body; }
+  function settings(back) {
+    dialog('Configurações', `<label class="field">Seu nome<input id="nameField" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>${K.settings.map(s => `<h3 id="set-${s.id}">${s.name}</h3><div class="seg" role="group" aria-labelledby="set-${s.id}" data-id="${s.id}">${s.options.map(([v, n]) => `<button data-v="${v}" aria-pressed="${prefs.get(s.id) === v}">${n}</button>`).join('')}</div>`).join('')}<p class="small">${K.cloud.on ? 'Tudo fica salvo na sua conta e neste aparelho.' : 'Tudo fica salvo neste aparelho.'}</p>`, 'Pronto', () => { rename(); back(); });
+    $('d2').hidden = $('d3').hidden = true; $('nameField').value = K.player.name;
+    const rename = () => { const v = $('nameField').value.trim(); if (v) K.player.name = v; refreshName(); };
+    $('nameField').onchange = rename;
+    $('dbody').onclick = e => { const b = e.target.closest('.seg button'); if (!b) return; const id = b.parentNode.dataset.id; prefs.set(id, b.dataset.v); for (const o of b.parentNode.children) o.setAttribute('aria-pressed', o === b); applySettings(); if (id === 'som') { K.sound.start(); K.sound.gate(); } };
+  }
+  const refreshName = () => { if (state === 'map') refresh(); };
+  $('d4').onclick = () => settings(pauseMenu);
+  $('setup').onclick = () => { if (state === 'map') settings(() => { $('dialog').hidden = true; }); };
+  // Primeira vez: pergunta o nome. Nas próximas ele já está salvo
+  let asking = false;
+  function askName() {
+    if (K.player.name || state !== 'map' || !$('dialog').hidden) return; asking = true;
+    dialog('Qual é o seu nome?', '<label class="field">Nome de quem vai jogar<input id="nameField" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go"></label><p class="small">Só precisa escrever uma vez. Seu dinheiro, suas compras e seus recordes também ficam salvos.</p>', 'Começar', () => { const v = $('nameField').value.trim(); if (!v) return $('nameField').focus(); K.player.name = v; asking = false; $('dialog').hidden = true; K.sound.start(); refresh(); });
+    $('d2').hidden = $('d3').hidden = true; $('nameField').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('nameField').blur(); action(); } };
   }
   $('d1').onclick = () => action?.();
   $('d3').onclick = () => extra ? extra() : openPhone('loja');
   $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
   $('pause').onclick = pause;
-  $('mute').onclick = () => { $('mute').textContent = K.sound.toggle() ? 'Som desligado' : 'Som ligado'; };
+  $('mute').onclick = () => { prefs.set('som', prefs.get('som') === 'mudo' ? 'normal' : 'mudo'); applySettings(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { film(false); pause(); } });
   addEventListener('blur', () => keys.clear());
 
   // ---------- controles ----------
   const names = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowUp: 'up', KeyW: 'up' };
   addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
     if (state === 'lift' && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); skip?.(); return; }
     if (state === 'rescue' && !e.repeat && ['Escape', 'Enter'].includes(e.code)) { e.preventDefault(); endStory(); return; }
     if (K.phone.isOpen) { if (e.code === 'Escape' || e.code === 'KeyC') { e.preventDefault(); closePhone(); } return; }
@@ -437,7 +463,7 @@
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'pause') action(); else pause(); return; }
     if (state === 'home' && (e.code === 'KeyE' || e.code === 'Enter')) { if (!e.repeat) $('acts').firstElementChild?.click(); e.preventDefault(); return; }
     if (!['run', 'count', 'home'].includes(state)) return;
-    if (state === 'home' && e.code === 'KeyR' && !e.repeat) { setPace(pick.pace === 'correr' ? 'andar' : 'correr'); return; }
+    if (state === 'home' && e.code === 'KeyR' && !e.repeat) { setPace(prefs.num('casa') ? 'andar' : 'correr'); return; }
     if (names[e.code]) { keys.add(names[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { if (!e.repeat && state === 'run') input.jump = true; e.preventDefault(); }
     if (e.code === 'KeyX') { if (!e.repeat && state === 'run') input.trick = true; e.preventDefault(); }
@@ -476,6 +502,11 @@
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('touchBrake').addEventListener(n, () => keys.delete('down'));
 
   $('phoneMoney').textContent = K.cash(wallet.money);
-  refresh(); requestAnimationFrame(loop);
+  refresh(); applySettings(); requestAnimationFrame(loop);
+  // O que estava salvo na conta entra no lugar assim que chega; quem já tem nome neste aparelho não espera nada
+  const synced = K.cloud.open(() => {
+    wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
+  });
+  if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
   K.debug = { goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

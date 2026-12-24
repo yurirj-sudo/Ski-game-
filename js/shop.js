@@ -24,11 +24,11 @@
       { id: 'campeao', name: 'Campeão', price: 1500, note: 'Dourada', look: { jacket: '#c8921a', yoke: '#7a1420', pants: '#f0ece0', helmet: '#d9a520', lens: '#7a1420' } },
     ],
   };
-  const data = Object.assign({ money: 0, owned: {}, on: {} }, K.store.get('carteira', {}));
+  const read = () => Object.assign({ money: 0, owned: {}, on: {} }, K.store.get('carteira', {})); let data = read();
   const save = () => K.store.set('carteira', data), owned = (kind, id) => id === 'padrao' || !!data.owned[kind + ':' + id];
   const current = kind => K.items[kind].find(i => i.id === data.on[kind] && owned(kind, i.id)) || K.items[kind][0];
   K.wallet = {
-    get money() { return data.money; }, earn(n) { data.money += Math.round(n); save(); }, owned, current,
+    reload() { data = read(); }, get money() { return data.money; }, earn(n) { data.money += Math.round(n); save(); }, owned, current,
     // 'comprou', 'vestiu' ou 'falta'
     take(kind, id) {
       const item = K.items[kind].find(i => i.id === id); if (!item) return 'falta';

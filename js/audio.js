@@ -1,10 +1,10 @@
 // Sons sintetizados na hora (sem arquivos): vento, esqui na neve, bandeiras, tombo e chegada.
 (() => {
-  let ctx, master, wind, windFilter, carve, muted = false;
+  let ctx, master, wind, windFilter, carve, muted = false, level = 1;
   function start() {
     if (ctx) { ctx.resume(); return; }
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-    ctx = new A(); master = ctx.createGain(); master.gain.value = muted ? 0 : .8; master.connect(ctx.destination);
+    ctx = new A(); master = ctx.createGain(); master.gain.value = muted ? 0 : .8 * level; master.connect(ctx.destination);
     const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const loop = (type, f, q) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(master); s.start(); return [g, fl]; };
@@ -40,6 +40,6 @@
     bump: v => { tone(110, 0, .16, 'sine', Math.min(.35, .1 + v * .2), 45); }, shutter: () => { tone(2400, 0, .03, 'square', .09); tone(1500, .06, .04, 'square', .09); }, ring: () => { tone(440, 0, .5, 'sine', .1); tone(480, 0, .5, 'sine', .1); }, get muted() { return muted; },
     siren: vol => { tone(660, 0, .55, 'triangle', .16 * vol, 670); tone(880, .55, .55, 'triangle', .16 * vol, 870); }, beep: () => tone(980, 0, .09, 'sine', .05),
     finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .13, .3)),
-    toggle: () => { muted = !muted; if (master) master.gain.value = muted ? 0 : .8; return muted; }, quiet: () => motion(0, 0, false),
+    volume: v => { muted = !v; level = v || 1; if (master) master.gain.value = .8 * v; }, quiet: () => motion(0, 0, false),
   };
 })();
