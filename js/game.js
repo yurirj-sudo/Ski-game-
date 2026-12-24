@@ -259,20 +259,26 @@
       story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
       home = K.makeVisit({ world, house: K.houses.minha(world), who: pick.who, hurt }, {
-        toast, leave: leaveHome, shop: () => openPhone('loja'), onNight: v => { $('night').style.opacity = v * .78; },
+        toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação'; $('homeHint').style.opacity = 1; walked = 0;
-      setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
     }, 430);
+  }
+  // Sinuca e fliperama: a casa espera enquanto a partida corre
+  let match = null;
+  function playAt(id, table) {
+    if (state !== 'home') return; setState('jogo'); keys.clear(); const back = () => { match.end(); match = null; setState('home'); home.step(1 / 60, stick, camera, true); $('phoneMoney').textContent = K.cash(wallet.money); };
+    home.hide(id === 'sinuca'); match = id === 'sinuca' ? K.pool.play({ table, world, done: back }) : K.arcade.play(id, back);
   }
   $('goHome').onclick = () => { if (state === 'map') goHome(); };
   $('legSkip').onclick = () => home?.heal();
   const roomList = on => { $('rooms').hidden = !on; $('goTo').setAttribute('aria-expanded', on); };
   $('goTo').onclick = () => {
     if (!$('rooms').hidden) return roomList(false);
-    $('rooms').replaceChildren(...home.rooms.map(r => { const b = document.createElement('button'); b.textContent = r.name; b.onclick = () => { roomList(false); if (!home.goRoom(r)) toast('Não dá para chegar lá daqui'); }; return b; })); roomList(true);
+    $('rooms').replaceChildren(...home.rooms.flatMap((r, i, all) => { const b = document.createElement('button'); b.textContent = r.name; b.onclick = () => { roomList(false); if (!home.goRoom(r)) toast('Não dá para chegar lá daqui'); }; if (all.at(-1).l && (!i || all[i - 1].l !== r.l)) { const h = document.createElement('b'); h.textContent = r.l ? 'Segundo andar' : 'Térreo'; return [h, b]; } return b; })); roomList(true);
   };
   // Sai de casa: larga o equipamento na neve, calça e desce a montanha
   function leaveHome({ gear, x, d }) {
@@ -287,6 +293,7 @@
   function step(dt) {
     clock += dt;
     if (state === 'rescue') { story.step(dt, camera.aspect); return; }
+    if (state === 'jogo') { match.step(dt, camera); if (match) world.update(dt, clock, camera, home.pos); return; }
     if (state === 'home') {
       const k = n => keys.has(n) ? 1 : 0, s = { x: K.clamp(stick.x + k('right') - k('left'), -1, 1), y: K.clamp(stick.y + k('up') - k('down'), -1, 1) };
       home.step(dt, s, camera); if (state !== 'home') return; if (s.x || s.y || home.walking) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
@@ -375,8 +382,8 @@
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.05, (now - before) / 1000), real = now - before; before = now;
-    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone', 'home'].includes(state) || !world || !run) return;
-    step(dt); render(); filmFrame(dt);
+    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone', 'home', 'jogo'].includes(state) || !world || !run) return;
+    step(dt); if (!$('arcade').hidden) return; render(); filmFrame(dt);
     // Aparelho lento: baixa a resolução e, por último, desliga as sombras
     if ((state === 'run' || state === 'home') && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
   }
@@ -466,5 +473,5 @@
 
   $('phoneMoney').textContent = K.cash(wallet.money);
   refresh(); requestAnimationFrame(loop);
-  K.debug = { goHome, stick, get home() { return home; }, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

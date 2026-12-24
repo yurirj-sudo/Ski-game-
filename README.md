@@ -25,7 +25,7 @@ Num tombo leve o jogador se levanta, busca o equipamento, calça e segue. Toda b
 
 ## Jogo livre
 
-A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa o círculo "Andar" ou as setas; E para agir), deita, senta, vê TV, joga sinuca e sara a perna. No armário do quarto pega esquis ou snowboard, sai pela porta e desce a montanha inteira sem escolher pista. O mapa também tem um botão para ir direto para lá.
+A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa o círculo "Andar" ou as setas; E para agir), deita, senta, vê TV, nada, toca piano, joga sinuca e fliperama e sara a perna. São dois andares e 16 ambientes. No armário do quarto pega esquis ou snowboard, sai pela porta e desce a montanha inteira sem escolher pista. O mapa também tem um botão para ir direto para lá.
 
 ## Mexer no jogo
 
@@ -34,7 +34,8 @@ A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa 
 - `js/map.js`: mapa da montanha e subida no teleférico.
 - `js/scene.js`: visual 3D (three.js 0.160, em `js/three.min.js`).
 - `js/rescue.js`: resgate, ambulância, hospital e posturas das pessoas.
-- `js/home.js`: a mansão moderna: construção, móveis e o que dá para fazer nela.
+- `js/build.js`: kit de construção das casas (paredes, vidros, escadas, texturas); `js/furniture.js`: móveis e o que dá para fazer com eles; `js/houses.js`: a planta de cada casa.
+- `js/friends.js`: quem mora na montanha. `js/pool.js`: sinuca (física em `sim`, partida em `play`). `js/arcade.js`: os três jogos do fliperama.
 - `js/walk.js`: andar a pé (toque, controle, câmera, caminho até o ponto) e descansar.
 - `js/gait-data.js`: passada de captura de movimento (DeepMimic, licença MIT), gerada por `tools/build_gait.py`.
 - `js/shop.js` e `js/phone.js`: dinheiro, loja e celular (câmera, vídeos, ligações).

@@ -22,12 +22,21 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
     o.connect(g).connect(master); o.start(t); o.stop(t + len + .02);
   }
+  // Batida eletrônica da mesa de som do Léo: um compasso por vez
+  let beat = 0;
+  function party(on) {
+    clearInterval(beat); beat = 0; if (!on || !ready()) return false;
+    const bar = () => { for (let i = 0; i < 8; i++) { const t = i * .235; if (i % 2 === 0) tone(130, t, .2, 'sine', .3, 42); else tone(7200, t, .04, 'square', .025, 5200); const f = 110 * 2 ** ([0, 0, 3, 5, 7, 5, 3, 10][i] / 12); tone(f, t + .1, .11, 'sawtooth', .05, f); } }; bar(); beat = setInterval(bar, 1880); return true;
+  }
   SKI.sound = {
+    party,
     start, motion,
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),
     count: go => tone(go ? 1046 : 523, 0, go ? .5 : .18, 'square', .12), jump: () => tone(300, 0, .25, 'sine', .2, 620),
     bonus: () => [784, 988, 1318].forEach((f, i) => tone(f, i * .07)), crash: () => { tone(150, 0, .4, 'sawtooth', .28, 40); tone(90, .05, .4, 'sine', .4, 35); },
     cash: () => { tone(1568, 0, .07, 'square', .05); tone(2093, .06, .16, 'square', .05); }, trick: () => tone(420, 0, .3, 'sine', .14, 980), push: () => tone(170, 0, .16, 'sine', .16, 90),
+    clack: v => { const g = Math.min(.3, .05 + v * .3); tone(2300, 0, .035, 'square', g * .35, 1500); tone(1250, 0, .05, 'sine', g, 700); }, note: n => { const S = [0, 4, 7, 11, 12, 7, 4, 2, 5, 9, 12, 9, 7, 4, 2, 0], f = 262 * 2 ** (S[n % 16] / 12); tone(f, 0, .55, 'triangle', .12, f); if (n % 4 === 0) tone(f / 2, 0, .9, 'sine', .1, f / 2); }, riff: () => [0, 3, 5, 0, 3, 6, 5].forEach((n, i) => { const f = 165 * 2 ** (n / 12); tone(f, i * .3, .32, 'sawtooth', .09, f); tone(f * 1.5, i * .3, .32, 'square', .04, f * 1.5); }),
+    purr: () => { for (let i = 0; i < 14; i++) tone(i % 7 < 4 ? 58 : 50, i * .16, .13, 'sawtooth', .05, 44); },
     bump: v => { tone(110, 0, .16, 'sine', Math.min(.35, .1 + v * .2), 45); }, shutter: () => { tone(2400, 0, .03, 'square', .09); tone(1500, .06, .04, 'square', .09); }, ring: () => { tone(440, 0, .5, 'sine', .1); tone(480, 0, .5, 'sine', .1); }, get muted() { return muted; },
     siren: vol => { tone(660, 0, .55, 'triangle', .16 * vol, 670); tone(880, .55, .55, 'triangle', .16 * vol, 870); }, beep: () => tone(980, 0, .09, 'sine', .05),
     finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .13, .3)),

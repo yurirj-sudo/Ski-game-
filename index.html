@@ -49,6 +49,18 @@
   <div id="acts"></div>
   <div id="stick" aria-label="Andar"><i></i><span>Andar</span></div>
 </div>
+<div id="pool" hidden>
+  <div id="poolText" aria-live="polite"></div>
+  <button id="poolExit" class="btn light">Sair da mesa</button>
+  <p id="poolHint">Deslize o dedo para mirar. Puxe o taco na direita e solte.</p>
+  <div id="power" aria-label="Força da tacada"><i></i></div>
+  <div id="poolMenu" hidden><button id="poolLeo" class="btn">Jogar contra o Léo</button><button id="poolSolo" class="btn light">Jogar sozinho</button></div>
+</div>
+<div id="arcade" hidden>
+  <div class="top"><b id="arcadeName"></b><button id="arcadeExit" class="btn light">Sair</button></div>
+  <div class="tube"><canvas id="arcadeView"></canvas><button id="arcadeGo" class="btn"></button></div>
+  <div class="deck"><button id="arcLeft" aria-label="Esquerda">◀</button><button id="arcUp" aria-label="Cima">▲</button><button id="arcDown" aria-label="Baixo">▼</button><button id="arcRight" aria-label="Direita">▶</button><button id="arcFire">Atirar</button></div>
+</div>
 <div id="toast" aria-live="polite"></div>
 <div id="corner">
   <button id="mute" class="btn light">Som ligado</button>
@@ -75,7 +87,12 @@
 <script src="js/gait-data.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/rescue.js"></script>
-<script src="js/home.js"></script>
+<script src="js/build.js"></script>
+<script src="js/furniture.js"></script>
+<script src="js/friends.js"></script>
+<script src="js/houses.js"></script>
+<script src="js/pool.js"></script>
+<script src="js/arcade.js"></script>
 <script src="js/walk.js"></script>
 <script src="js/map.js"></script>
 <script src="js/phone.js"></script>

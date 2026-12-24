@@ -636,6 +636,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
           flakes.a[i * 3] = wrap(seeds[i * 3] * 44 + Math.sin(t + i) * .7 + t * 2, camera.position.x, 44);
           flakes.a[i * 3 + 1] = wrap(seeds[i * 3 + 1] * 26 - t * 3, camera.position.y, 26);
           flakes.a[i * 3 + 2] = wrap(seeds[i * 3 + 2] * 44, camera.position.z - 18, 44);
+          const [q, y, z] = [flakes.a[i * 3], flakes.a[i * 3 + 1], flakes.a[i * 3 + 2]], s = world.shelter; if (s && q > s[0] && q < s[2] && z > s[1] && z < s[3] && y < s[4]) flakes.a[i * 3 + 1] = -9999; // debaixo do telhado não neva
         }
         flakes.g.attributes.position.needsUpdate = true;
       }
@@ -643,7 +644,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
     function markGate(i, ok) { const c = gates[i].cloth; c.color.set(ok ? '#1fbf5f' : '#9aa3b2'); c.emissive.set(ok ? '#1fbf5f' : '#000000'); }
     function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { if (!m.map?.userData.keep) m.map?.dispose(); m.dispose(); } }); }
 
-    return { scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose };
+    const world = { scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose, shelter: null }; return world;
   }
 
   // Peças da paisagem que a mansão reaproveita
