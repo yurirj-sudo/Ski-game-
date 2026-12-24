@@ -261,8 +261,8 @@
   // Casa no fim da trilha
   function trailEnd() {
     if (facade) { world.scene.remove(facade); facade = null; } const s = place.trail && K.spot(place.spot), L = course.length; if (!s?.house) return;
-    const h = K.houses[s.house](world); K.village?.(h, world, s.id, true); const g = h.g, x = course.center(L), y = world.ground(x, L + K.HOUSE); g.position.set(x, y, -(L + K.HOUSE)); g.rotation.y = Math.PI; world.scene.add(g); facade = g; for (const q of [...h.rooms, { x: 0, z: 1, l: 0 }, { x: 0, z: -14, l: 0 }]) h.update(0, 1 / 60, q, q.l || 0);
-    const [x0, , x1, z1] = h.inner || h.box; g.userData.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8]; g.visible = false;
+    const h = K.houses[s.house](world); K.village(h, world, s.id, true); const g = h.g, x = course.center(L), y = world.ground(x, L + K.HOUSE); g.position.set(x, y, -(L + K.HOUSE)); g.rotation.y = Math.PI; world.scene.add(g); facade = g; for (const q of [...h.rooms, { x: 0, z: 1, l: 0 }, { x: 0, z: -14, l: 0 }]) h.update(0, 1 / 60, q, q.l || 0);
+    const [x0, , x1, z1] = h.inner || h.box; g.userData.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8]; g.visible = false; solids(K.chalets(s.id).map(([a, z]) => [x - a, L + K.HOUSE + z]));
   }
   function seeFacade(d) { if (!facade) return; facade.visible = d > course.length - 290; if (facade.visible) world.shelter = facade.userData.shelter; }
   // Setas na neve e o arco com o nome do lugar
@@ -278,6 +278,8 @@
     Object.assign(course, K.makeCourse({ ...next, look: course.place.look, ice: course.place.ice || next.ice }, null, { course: base.course, at: d + K.archAhead(run.speed) }));
     place = next; crossed = false; loaded = ''; run.nextGate = run.passed = run.missed = run.streak = run.jumps = run.time = 0; relay();
   }
+  // Chalés da vila também barram: list = [x, d] de cada um
+  function solids(list) { const near = course.near, S = list.map(([x, d]) => ({ kind: 'casa', x, d, r: 4.1, h: 9, size: 1, turn: 0 })); if (S.length) course.near = d => { const n = near(d), q = S.filter(o => Math.abs(o.d - d) < 18); return q.length ? [...n, ...q] : n; }; }
   function relay() { world.lay(); trailEnd(); signs(); drawMinimap(); gpsAt = -9; bendSaid = 0; told = 0; }
   // Desmarcou antes do arco: o caminho de antes volta. Depois do arco, a trilha segue até o fim
   function unmark() { target = null; if (base && world && run && run.d < course.from - 20) { Object.assign(course, base.course); place = base.place; crossed = true; run.nextGate = course.gates.filter(g => g.d < run.d).length; relay(); } base = null; }
@@ -370,14 +372,14 @@
     setTimeout(() => {
       story?.end(); story = null; storyAt = 0; shot = null; ride?.end(); ride = parked = bike = null; spotNow = at; place = at.home; if (target === at.id) target = null; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = fresh(); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
-      const built = K.houses[at.house](world); parkMoto(built, at.id); { const q = built.spots.at(-1); q.box = built.levels[0].things.at(-1); }
+      const built = K.houses[at.house](world); K.village(built, world, at.id); solids(K.chalets(at.id).map(([x, z]) => [x, -z])); parkMoto(built, at.id); { const q = built.spots.at(-1); q.box = built.levels[0].things.at(-1); }
       home = K.makeVisit({ world, house: built, who: pick.who, hurt, ...(arrive ? { gear: arrive === 'moto' ? null : pick.gear, at: [0, -1.9, 0, Math.PI] } : {}) }, {
         running: () => !!prefs.num('casa'), toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].hi?.(K.player.name) || K.friends[id].name), snacks, onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
-      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); if (target) join(K.spot(target)); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.inner || home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); if (target) join(K.spot(target)); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
     }, 430);
   }
   // Sinuca e fliperama: a casa espera enquanto a partida corre
@@ -565,10 +567,10 @@
     $('d2').hidden = $('d3').hidden = true; $('nameField').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('nameField').blur(); action(); } };
   }
   // Balcão do seu Zé e do café
-  const MENU = { ze: [['Pastel', 8], ['Coxinha', 6], ['Chocolate quente', 7], ['Suco de uva', 5]], cafe: [['Chocolate quente', 7], ['Bolo de cenoura', 9], ['Pão de queijo', 5], ['Suco de laranja', 6]] };
+  const MENU = { ze: [['Pastel', 8], ['Coxinha', 6], ['Chocolate quente', 7], ['Suco de uva', 5]], padaria: [['Pão quentinho', 3], ['Pão de queijo', 5], ['Sonho de creme', 7], ['Croissant', 8]], pizzaria: [['Fatia de muçarela', 9], ['Fatia de calabresa', 9], ['Pizza de chocolate', 12], ['Suco de uva', 5]], chocolate: [['Bombom', 3], ['Barra ao leite', 7], ['Trufa', 5], ['Chocolate quente', 7]], cafe: [['Chocolate quente', 7], ['Bolo de cenoura', 9], ['Pão de queijo', 5], ['Suco de laranja', 6]] };
   function snacks(which = 'ze') {
     if (state !== 'home') return; resume = 'home'; setState('pause');
-    dialog(which === 'cafe' ? 'Café Mirante' : 'Seu Zé', `<p>O que vai ser hoje${K.player.name ? ', ' + K.player.name : ''}?</p><div class="menu">${MENU[which].map(([n, p], i) => `<button data-i="${i}" ${wallet.money < p ? 'disabled' : ''}><b>${n}</b><span>${K.cash(p)}</span></button>`).join('')}</div>${wallet.money < 5 ? '<p>Você está sem dinheiro. Ganhe fazendo manobras e volte depois.</p>' : ''}`, 'Agora não', () => { $('dialog').hidden = true; setState('home'); });
+    dialog({ cafe: 'Café Mirante', padaria: 'Padaria', pizzaria: 'Pizzaria', chocolate: 'Chocolateria' }[which] || 'Seu Zé', `<p>O que vai ser hoje${K.player.name ? ', ' + K.player.name : ''}?</p><div class="menu">${MENU[which].map(([n, p], i) => `<button data-i="${i}" ${wallet.money < p ? 'disabled' : ''}><b>${n}</b><span>${K.cash(p)}</span></button>`).join('')}</div>${wallet.money < 5 ? '<p>Você está sem dinheiro. Ganhe fazendo manobras e volte depois.</p>' : ''}`, 'Agora não', () => { $('dialog').hidden = true; setState('home'); });
     $('d2').hidden = true; $('dbody').onclick = e => { const b = e.target.closest('.menu button'); if (!b) return; const [n, p] = MENU[which][+b.dataset.i]; if (!wallet.spend(p)) return; K.sound.cash(); $('phoneMoney').textContent = K.cash(wallet.money); $('dialog').hidden = true; setState('home'); home.ctx.sip(null, null, null, null, n + ': que delícia!'); };
   }
   $('d1').onclick = () => action?.();
