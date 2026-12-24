@@ -8,29 +8,32 @@
   if (!K.gear[pick.gear]) pick.gear = 'esqui';
   let color = null, place = null, state = 'map';
   const degrees = g => Math.round(Math.atan(g) * 180 / Math.PI) + '°';
+  if (!['cheia', 'privada'].includes(pick.crowd)) pick.crowd = 'cheia';
   const steepest = Object.fromEntries(K.places.map(p => [p.id, degrees(K.makeCourse(p).steepest)]));
   const fmt = t => t.toFixed(1).replace('.', ',');
-  const recordKey = p => `${p.id}v${p.version}-${pick.who}-${pick.gear}`;
+  const recordKey = p => `${p.id}v${p.version}-${pick.who}-${pick.gear}${pick.crowd === 'privada' ? '-privada' : ''}`;
 
   // ---------- mapa ----------
   $('colors').innerHTML = Object.entries(K.colors).map(([id, c]) => `<button data-v="${id}" style="--c:${c.hex}"><i></i><span><b>${c.name}</b><span>${c.level}</span></span></button>`).join('');
   const options = (el, list) => $(el).innerHTML = Object.entries(list).map(([id, o]) => `<button data-v="${id}"><svg viewBox="-24 -84 48 90" aria-hidden="true">${el === 'who' ? K.map.mini(id, 'esqui') : K.map.mini('adulto', id)}</svg>${o.name}</button>`).join('');
   const drawOptions = () => { options('who', K.characters); options('gear', K.gear); };
   drawOptions();
+  const small = (who, gear, x, k) => `<g transform="translate(${x} 0) scale(${k})">${K.map.mini(who, gear)}</g>`;
+  $('crowd').innerHTML = [['cheia', 'Cheia de gente', '-46 -84 92 90', small('adulto', 'snowboard', -28, .8) + small('crianca', 'esqui', 28, .85) + small('adulto', 'esqui', 0, 1)], ['privada', 'Privada', '-24 -84 48 90', K.map.mini('adulto', 'esqui')]].map(([v, name, box, art]) => `<button data-v="${v}"><svg viewBox="${box}" aria-hidden="true">${art}</svg>${name}</button>`).join('');
 
   function refresh() {
-    for (const [el, v] of [['colors', color], ['who', pick.who], ['gear', pick.gear]])
+    for (const [el, v] of [['colors', color], ['who', pick.who], ['gear', pick.gear], ['crowd', pick.crowd]])
       for (const b of $(el).children) b.setAttribute('aria-pressed', b.dataset.v === v);
     place = K.places.find(p => p.color === color) || null;
     K.map.show(color); K.map.stand(place, pick.who, pick.gear);
     const c = K.characters[pick.who], g = K.gear[pick.gear], best = place && store.get('recorde', {})[recordKey(place)];
     $('about').textContent = place
-      ? `${place.note} Inclinação de até ${steepest[place.id]}. Toque em Subir no mapa para pegar o ${place.lift.toLowerCase()}.${best ? ` Seu recorde: ${fmt(best)} s.` : ''}`
+      ? `${place.note} Inclinação de até ${steepest[place.id]}. Toque em Subir no mapa para pegar o ${place.lift.toLowerCase()}.${pick.crowd === 'cheia' ? ' Desvie de quem desce.' : ''}${best ? ` Seu recorde: ${fmt(best)} s.` : ''}`
       : `${c.name} ${c.note}. ${g.name} ${g.note}.`;
     store.set('escolhas', pick);
   }
   const chooser = (el, fn) => $(el).addEventListener('click', e => { const b = e.target.closest('button'); if (b && state === 'map') { fn(b.dataset.v); refresh(); } });
-  chooser('colors', v => color = v); chooser('who', v => pick.who = v); chooser('gear', v => pick.gear = v);
+  chooser('colors', v => color = v); chooser('who', v => pick.who = v); chooser('gear', v => pick.gear = v); chooser('crowd', v => pick.crowd = v);
   K.map.onLift(p => {
     if (state !== 'map') return;
     if (p.color !== color) { color = p.color; refresh(); return; }
@@ -72,9 +75,9 @@
   let loaded = '';
   function load() {
     try { setupView(); } catch { return; }
-    if (loaded !== place.id) { world?.dispose(); course = K.makeCourse(place); world = null; }
+    if (loaded !== place.id + pick.crowd) { world?.dispose(); course = K.makeCourse(place, pick.crowd === 'cheia'); world = null; }
     // Mundo novo a cada descida: bandeiras e marcas na neve voltam ao começo
-    world?.dispose(); world = K.makeWorld(course, renderer); loaded = place.id;
+    world?.dispose(); world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd;
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); drawMinimap();
   }
 
@@ -82,7 +85,7 @@
   const UGLY = 22;
   let story = null, storyAt = 0;
   const input = { steer: 0, brake: false, jump: false, trick: false, push: false }, keys = new Set(), touches = new Map();
-  let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
+  let clock = 0, wait = 0, acc = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
   const waist = new THREE.Vector3(), cam = new THREE.Vector3(), goal = new THREE.Vector3();
 
   function startRun() {
@@ -91,7 +94,7 @@
       return dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload());
     }
     story?.end(); story = null; storyAt = 0; $('story').hidden = true;
-    run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); earned = 0; $('pushBtn').hidden = true; wait = 3.4; acc = spin = shake = lean = lastHeading = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
+    run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); earned = 0; $('pushBtn').hidden = true; wait = 3.4; acc = shake = lean = lastHeading = 0; kit.length = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('dialog').hidden = true; $('toast').className = ''; $('big').textContent = '';
     const touch = matchMedia('(pointer:coarse)').matches; if (touch) body.classList.add('is-touch');
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
@@ -129,7 +132,10 @@
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); gateDots[e.gate.index].setAttribute('fill', '#c3ccd8'); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
       else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
-      else if (e.type === 'crash') { K.sound.crash(); shake = .5; spin = 0; if (e.speed > UGLY && !run.rescued) { run.rescued = true; run.down = 3; storyAt = clock + 1.3; setTimeout(() => { if (storyAt) $('fade').classList.add('on'); }, 850); } world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
+      else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY && !run.rescued) { run.rescued = true; run.down += 1.5; storyAt = clock + run.fall.time + .7; }
+        if (pick.gear === 'esqui') dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
+      else if (e.type === 'bounce') { K.sound.bump(e.speed / 30); shake = Math.max(shake, .15); world.puff(run.x, y + .1, -run.d, Math.sin(run.travel) * e.speed * .5, 2.2, -e.speed * .5, 40, 3.4, .55, 1.2); }
+      else if (e.type === 'up') { pickKit(); K.sound.jump(); }
       else if (e.type === 'finish') { K.sound.finish(); endAt = clock + 2; }
     }
   }
@@ -160,6 +166,20 @@
     put(dot, run.x, run.d); run.skiers.forEach((s, i) => put(dots[i], s.x, s.d));
   }
 
+  // Na pancada os esquis e bastões se soltam e voam por conta própria
+  const kit = [];
+  function dropKit() {
+    if (kit.length) return;
+    for (const o of [...rider.planks, ...(rider.poles || [])]) { const v = run.fall.speed; world.scene.attach(o); kit.push({ o, v: new THREE.Vector3((Math.random() - .5) * 6 + Math.sin(run.travel) * v * .5, 2.5 + Math.random() * 3.5, -v * (.8 + Math.random() * .5)), w: new THREE.Vector3(Math.random() * 9 - 4, Math.random() * 9 - 4, Math.random() * 9 - 4) }); }
+  }
+  function flyKit(dt) {
+    for (const k of kit) {
+      const p = k.o.position, floor = world.ground(p.x, -p.z) + .05; if (p.y <= floor && k.v.y < 0) { p.y = floor; k.v.multiplyScalar(Math.exp(-dt * 3)); k.v.y = 0; k.w.multiplyScalar(Math.exp(-dt * 8)); } else k.v.y -= 13.5 * dt;
+      p.addScaledVector(k.v, dt); k.o.rotation.x += k.w.x * dt; k.o.rotation.y += k.w.y * dt; k.o.rotation.z += k.w.z * dt;
+    }
+  }
+  function pickKit() { for (const { o } of kit) { rider.body.add(o); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(rider.planks.includes(o) ? rider.u : 1); o.visible = true; } kit.length = 0; rider.poles?.forEach(p => { p.visible = true; }); }
+
   function drawRider(dt) {
     const y = world.ground(run.x, run.d), h = .6, dy = world.ground(run.x, run.d + h) - world.ground(run.x, run.d - h), dx = world.ground(run.x + h, run.d) - world.ground(run.x - h, run.d);
     const rate = dt ? (run.heading - lastHeading) / dt : 0; lastHeading = run.heading;
@@ -172,7 +192,12 @@
     rider.update({ turn: t, crouch: (run.tuck ? .9 : .25 + Math.abs(t) * .5) + Math.sin(clock * 13) * Math.min(.06, run.speed * .0014), brake: run.brake ? 1 : 0, air: run.air > .25 && !run.down ? 1 : 0,
       push: run.push ? 1 : 0, phase: run.push * 7.5, grab: run.trick?.id === 'pegada' ? 1 : 0, eagle: run.trick?.id === 'aguia' ? 1 : 0 }, dt, clock);
     const B = rider.body, m = run.trick && !run.down ? K.TRICKS[run.trick.id] : null; B.rotation.order = 'YXZ';
-    if (run.down > 0) { spin += dt; const e = Math.min(1, spin / .5); rider.body.rotation.x = -1.35 * e; rider.body.rotation.y = e * 2.2; rider.body.position.set(0, .12 * e, 0); }
+    if (storyAt && storyAt - clock < .45) $('fade').classList.add('on');
+    flyKit(dt);
+    if (run.down > 0) {
+      const f = run.fall; rider.tumble(f ? f.t / f.time : 1, f?.spins || 1, f?.side || 1); if (kit.length === 0) rider.poles?.forEach(p => { p.visible = false; });
+      if (f && run.air <= 0 && run.speed > 2 && Math.random() < dt * run.speed * 2) world.puff(run.x, y, -run.d, Math.sin(f.dir) * run.speed * .4, 1, -run.speed * .4, 3, 1.6, .6, 1);
+    }
     else {
       // Giros e mortais em volta da cintura
       const f = m ? K.smooth(0, 1, run.trick.t / run.trick.time) * Math.PI * 2 : 0; B.rotation.x = m ? (m.flip || 0) * f : 0; B.rotation.y = m ? -(m.turn || 0) * run.trick.side * f : 0;
@@ -198,7 +223,7 @@
   // ---------- resgate ----------
   function startStory() {
     storyAt = 0; setState('rescue'); K.sound.quiet(); keys.clear(); touches.clear(); $('toast').className = ''; $('fade').classList.remove('on');
-    rider.root.visible = false; world.others.forEach(o => o.root.visible = false);
+    rider.root.visible = false; for (const k of kit) k.o.visible = false; [...world.others, ...world.crowd].forEach(o => o.root.visible = false);
     story = K.makeRescue({ world, course, run, who: pick.who, gear: pick.gear, outfit: wallet.look(pick.who, pick.gear) }, {
       onCaption: text => $('caption').textContent = text, onPart: i => $('fade').classList.toggle('on', i < 0), onEnd: endStory,
     });
@@ -208,7 +233,7 @@
   function endStory() {
     if (state !== 'rescue') return;
     story.end(); story = null; $('story').hidden = true; $('fade').classList.remove('on');
-    run.down = .01; run.air = 0; rider.root.visible = true; keys.clear(); touches.clear(); input.steer = 0;
+    run.down = .01; run.air = 0; run.fall = null; rider.root.visible = true; keys.clear(); touches.clear(); input.steer = 0;
     lastHeading = run.heading; setState('run'); step(1 / 60); run.safe = 2.5; placeCamera(1, true); toast('Novo em folha!');
   }
   $('skipStory').onclick = endStory;

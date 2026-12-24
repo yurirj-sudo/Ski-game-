@@ -267,8 +267,8 @@
   const outfits = {
     crianca: { jacket: '#f0a800', yoke: '#1f3f86', pants: '#1f3f86', helmet: '#c81e2c', skis: '#0f86b8' },
     adulto: { jacket: '#b51a26', yoke: '#1b1f29', pants: '#3d4b63', helmet: '#e9ecf0', skis: '#d8dce2' },
-    outro: { jacket: '#3f6b35', yoke: '#24301f', pants: '#2d3038', helmet: '#23262d', skis: '#c9a23a' },
-    outro2: { jacket: '#176a80', yoke: '#0f3946', pants: '#22262f', helmet: '#d06a1c', skis: '#b3202c' },
+    outro: { face: 'loira', jacket: '#3f6b35', yoke: '#24301f', pants: '#2d3038', helmet: '#23262d', skis: '#c9a23a' },
+    outro2: { face: 'negro', jacket: '#176a80', yoke: '#0f3946', pants: '#22262f', helmet: '#d06a1c', skis: '#b3202c' },
   };
 
   // ---------- corpo humano com ossos (js/rider-data.js, gerado por tools/build_rider.py) ----------
@@ -278,11 +278,16 @@
     const src = SKI.bodies[id], raw = Uint8Array.from(atob(src.data), c => c.charCodeAt(0)).buffer, n = src.count, p = new Float32Array(n * 3), q = new Uint16Array(raw, 0, n * 3);
     for (let i = 0; i < n * 3; i++) p[i] = src.lo[i % 3] + q[i] / 65535 * (src.hi[i % 3] - src.lo[i % 3]);
     let at = n * 6; const take = (Type, len) => { const a = new Type(raw.slice(at, at + len * Type.BYTES_PER_ELEMENT)); at += len * Type.BYTES_PER_ELEMENT; return a; };
-    const index = take(Uint16Array, src.index), nor = take(Int8Array, n * 3), tone = take(Uint8Array, n * 2), si = take(Uint8Array, n * 4), sw = take(Uint8Array, n * 4), g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3, true)); g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true)); g.setIndex(new T.BufferAttribute(index, 1));
+    const index = take(Uint16Array, src.index), nor = take(Int8Array, n * 3), tone = take(Uint8Array, n * 2), si = take(Uint8Array, n * 4), sw = take(Uint8Array, n * 4), uv = (at += n % 2, take(Uint16Array, n * 2)), g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3, true)); g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true)); g.setAttribute('uv', new T.BufferAttribute(uv, 2, true)); g.setIndex(new T.BufferAttribute(index, 1));
     src.parts.forEach(([, a, len], i) => g.addGroup(a, len, i));
     const J = Object.fromEntries(Object.entries(src.joints).map(([k, v]) => [k, V(...v)]));
     return bodies[id] = { g, J, tone, index, parts: src.parts, H: src.height, floor: src.floor, head: src.head, u: src.height / 1.75 };
+  }
+  const faceMaps = {};
+  function faceMap(id) {
+    if (!faceMaps[id]) { const t = faceMaps[id] = new T.Texture(), i = new Image(); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.userData.keep = true; i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = SKI.faces[id]; }
+    return faceMaps[id];
   }
   const Qa = new T.Quaternion(), Qb = new T.Quaternion(), Ma = new T.Matrix4(), va = V(), vb = V(), vc = V();
   function basis(dir, pole, out) { va.copy(dir).normalize(); vb.copy(pole).addScaledVector(va, -pole.dot(va)).normalize(); vc.crossVectors(va, vb); return out.setFromRotationMatrix(Ma.makeBasis(vb, vc, va)); }
@@ -295,8 +300,8 @@
 
   // Olha para -z. kind: adulto ou crianca; gear: esqui, snowboard ou null (a pé). lite: menos detalhe, para figurantes
   function makeRider(kind, gear, env = null, outfit = SKI.wallet?.look(kind, gear) || outfits[kind], { lite = false, helmet = true, pack = true } = {}) {
-    const kid = kind === 'crianca', board = gear === 'snowboard', B = loadBody(lite ? 'adultoLeve' : kind), { J, u } = B;
-    const root = new T.Group(), body = new T.Group(); root.add(body);
+    const kid = kind === 'crianca', board = gear === 'snowboard', B = loadBody(lite ? (['asiatica', 'loira'].includes(outfit.face) ? 'adultaLeve' : 'adultoLeve') : kind), { J, u } = B;
+    const look = outfit.face || (lite ? 'adulto' : kind), root = new T.Group(), body = new T.Group(); root.add(body);
     root.scale.setScalar(SKI.characters[kind].height / B.H);
     const hard = (color, roughness = .3, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness, envMap: env, envMapIntensity: .9 });
     const soft = color => new T.MeshStandardMaterial({ color, roughness: .85, envMap: env, envMapIntensity: .3 });
@@ -306,22 +311,19 @@
     // Pele, cabelo e roupa como cor por vértice, já com a sombra das dobras
     const geo = new T.BufferGeometry(); for (const k in B.g.attributes) geo.setAttribute(k, B.g.attributes[k]); geo.setIndex(B.g.index); geo.groups = B.g.groups;
     const col = new Float32Array(B.tone.length / 2 * 3), P = B.g.attributes.position, c1 = new T.Color(), c2 = new T.Color();
-    const skin = new T.Color(outfit.skin || '#c08a68'), hair = new T.Color(outfit.hair || '#2e1f16'), chin = B.head[0][1], tall = B.head[1][1] - chin, nose = B.head[0][2], backZ = B.head[1][2];
+    const chin = B.head[0][1], tall = B.head[1][1] - chin, nose = B.head[0][2], backZ = B.head[1][2];
     B.parts.forEach(([name, start, len]) => {
       for (let q = start; q < start + len; q++) {
         const i = B.index[q], shade = B.tone[i * 2] / 255, yoke = B.tone[i * 2 + 1] / 255;
-        if (name === 'skin') {
-          const y = (P.getY(i) - chin) / tall, z = (P.getZ(i) - nose) / (backZ - nose); c1.copy(skin).multiplyScalar(.8 + shade * .22);
-          if (y > .17 && y < .27 && z < .22 && Math.abs(P.getX(i)) < .026 * u) c1.lerp(c2.set('#a4544c'), .55);
-          c1.lerp(hair, SKI.smooth(.5, .6, z - (y < .32 ? .5 : 0)) * SKI.smooth(.05, .2, y));
-        } else c1.set(name === 'jacket' ? outfit.jacket : name === 'pants' ? outfit.pants : outfit.gloves || '#1a1d24').lerp(c2.set(outfit.yoke), name === 'jacket' ? yoke : 0).multiplyScalar(.45 + shade * .6);
+        if (name === 'face' || name === 'scalp') c1.set('#fff');
+        else c1.set(name === 'jacket' ? outfit.jacket : name === 'pants' ? outfit.pants : outfit.gloves || '#1a1d24').lerp(c2.set(outfit.yoke), name === 'jacket' ? yoke : 0).multiplyScalar(.45 + shade * .6);
         col.set([c1.r, c1.g, c1.b], i * 3);
       }
     });
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); 
     const names = SKI.bodies.bones, bones = names.map(() => new T.Bone()), bone = Object.fromEntries(names.map((n, i) => [n, bones[i]])); body.add(...bones);
-    const shell = cloth(env, true), plain = cloth(env, false), face = new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 });
-    const figure = new T.SkinnedMesh(geo, [shell, plain, plain, face]); figure.castShadow = true; figure.frustumCulled = false; body.add(figure);
+    const shell = cloth(env, true), plain = cloth(env, false), face = new T.MeshStandardMaterial({ map: faceMap(look), roughness: .62, alphaTest: .4, side: T.DoubleSide }), scalp = face.clone(); scalp.visible = !helmet;
+    const figure = new T.SkinnedMesh(geo, [shell, plain, plain, face, scalp]); figure.castShadow = true; figure.frustumCulled = false; body.add(figure);
     figure.bind(new T.Skeleton(bones, names.map(n => new T.Matrix4().makeTranslation(-J[n].x, -J[n].y, -J[n].z))), new T.Matrix4());
 
     // Prancha ou esquis
@@ -348,16 +350,16 @@
 
     // Capacete e óculos encaixados na cabeça de verdade
     const head = new T.Group(); body.add(head);
-    if (helmet) {
+    if (helmet === true) {
       const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .56 - J.head.y, (nose + backZ) / 2 + .008 * u - J.head.z); const hs = (B.head[1][0] - B.head[0][0]) / .1766 * .88; g.scale.setScalar(hs);
       const FRONT = Math.PI * 1.5, sh = hard(outfit.helmet, .28), dome = (geo2, m, sy = 1.0) => mesh(geo2, m, 0, .01, .004, g).scale.set(.93, sy, 1.1);
       dome(new T.SphereGeometry(.137, 28, 16, 0, 6.3, 0, 1.4), sh); dome(new T.SphereGeometry(.137, 28, 10, FRONT + 1.2, 3.88, 1.38, .72), sh);
       for (const x of [-.045, 0, .045]) mesh(box(.012, .01, .07), dark, x, .138 - Math.abs(x) * .3, .03, g).rotation.x = .22;
-      mesh(new T.SphereGeometry(.13, 22, 8, FRONT - 1.1, 2.2, 1.3, .5), dark, 0, .012, -.012, g).scale.set(.93, 1, 1.05);
-      mesh(new T.SphereGeometry(.1345, 22, 8, FRONT - .96, 1.92, 1.35, .4), hard(outfit.lens || (kid ? '#d67a1a' : '#2b5fa8'), .06, .85), 0, .012, -.012, g).scale.set(.93, 1, 1.05);
-      const strap = mesh(new T.TorusGeometry(.139, .011, 6, 30), dark, 0, .026, .004, g); strap.rotation.x = Math.PI / 2; strap.scale.set(.95, 1.12, 1.4);
-    } else { // gorro
-      const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .6 - J.head.y, (nose + backZ) / 2 + .01 - J.head.z);
+      mesh(new T.SphereGeometry(.13, 22, 8, FRONT - 1.1, 2.2, 1.3, .5), dark, 0, -.012, -.012, g).scale.set(.95, 1.12, 1.07);
+      mesh(new T.SphereGeometry(.1345, 22, 8, FRONT - .96, 1.92, 1.35, .4), hard(outfit.lens || (kid ? '#d67a1a' : '#2b5fa8'), .06, .85), 0, -.012, -.013, g).scale.set(.95, 1.12, 1.07);
+      const strap = mesh(new T.TorusGeometry(.139, .011, 6, 30), dark, 0, .012, .004, g); strap.rotation.x = Math.PI / 2; strap.scale.set(.95, 1.12, 1.4);
+    } else if (helmet) { // gorro
+      const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .69 - J.head.y, (nose + backZ) / 2 + .012 - J.head.z); g.scale.setScalar((B.head[1][0] - B.head[0][0]) / .1766 * .93);
       mesh(new T.SphereGeometry(.118, 22, 12, 0, 6.3, 0, 1.5), soft(outfit.helmet), 0, 0, 0, g).scale.set(.9, 1.1, 1.08); const cuff = mesh(new T.TorusGeometry(.112, .02, 8, 26), soft(outfit.helmet), 0, .012, 0, g); cuff.rotation.x = Math.PI / 2; cuff.scale.set(.9, 1.08, 1.5);
     }
     const spine = new T.Group(); body.add(spine);
@@ -435,8 +437,23 @@
       }
       solve(S);
     }
+    // Tombo: g de 0 (pancada) a 1 (parado, de bruços). Rola em volta da cintura com braços e pernas soltos
+    const waist = V(0, .85 * u, 0);
+    function tumble(g, spins, side) {
+      const loose = 1 - g * .85, a = -(spins * Math.PI * 2 + Math.PI / 2) * (1 - (1 - g) ** 1.7), w = g * (9 + spins * 5); S.free = false;
+      S.hip.set(0, (.072 + .022 + lift) * u + LEG * (.97 - loose * .18), 0); turnTo(S.q, -loose * .3); turnTo(S.bend, -loose * .45 + Math.sin(w) * .35 * loose, Math.sin(w * .8) * .4 * loose, Math.cos(w * .7) * .3 * loose); turnTo(S.look, Math.cos(w) * .4 * loose, .5 * g * side);
+      [-1, 1].forEach((s, i) => {
+        const f = Math.sin(w + i * 2.3), h = Math.cos(w * 1.1 + i * 1.9);
+        if (board) { S.foot[i].set(0, (.072 + .022 + lift) * u, s * .27 * u); S.knee[i].set(1, .1, s * .3); turnTo(S.sole[i], 0, -Math.PI / 2); }
+        else { S.foot[i].set(s * (.14 + loose * .22 + g * .08) * u, (.12 + loose * (.2 + f * .2)) * u, f * .3 * loose * u); S.knee[i].set(s * .5, 0, -1); turnTo(S.sole[i], -.9 * g + f * .5 * loose, -s * .3); }
+        S.hand[i].set(s * (.22 + .2 * loose) * u, (g * .3 + h * .4 * loose) * u, (-.12 * g + f * .35 * loose) * u); S.elbow[i].set(s, -.3, .6);
+      });
+      if (board) { planks[0].rotation.set(0, 0, 0); planks[0].position.set(0, 0, 0); }
+      solve(S); body.rotation.order = 'YXZ'; body.rotation.set(a, side * (Math.sin(w * .5) * .7 * loose + g * .9), 0);
+      body.position.copy(waist).sub(tmp.copy(waist).applyEuler(body.rotation)); body.position.y -= .67 * u * SKI.smooth(0, .3, g);
+    }
     update(pose, 1, 0);
-    return { root, body, update, solve, S, turnTo, u, planks, poles, boots, bone, figure, head, LEG, sole: .094 * u };
+    return { tumble, root, body, update, solve, S, turnTo, u, planks, poles, boots, bone, figure, head, LEG, sole: .094 * u };
   }
 
   // ---------- mundo de uma pista ----------
@@ -530,7 +547,24 @@
     }
 
     // Outros esquiadores
-    const others = course.skiers.map((s, i) => { const r = makeRider(i % 3 === 2 ? 'crianca' : 'adulto', i % 2 ? 'snowboard' : 'esqui', env, outfits[i % 2 ? 'outro' : 'outro2'], { lite: true, pack: i % 2 === 0 }); scene.add(r.root); return r; });
+const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SKI.people || {}).slice(0, 3), { ...outfits.outro, jacket: '#c2447a', yoke: '#5c1d3b', helmet: '#f0ece4' }, { ...outfits.outro2, face: 'adulto', jacket: '#e07b2a', yoke: '#2b2f3a', helmet: '#2b2f3a' }] : [outfits.outro2, outfits.outro];
+    const others = course.skiers.map((s, i) => { const r = makeRider(i % 4 === 2 ? 'crianca' : 'adulto', i % 2 ? 'snowboard' : 'esqui', env, i % 4 === 2 ? { ...looks[i % looks.length], face: 'crianca' } : looks[i % looks.length], { lite: true, pack: i % 3 === 0 }); scene.add(r.root); return r; });
+    // Pista cheia: grupinhos conversando na beira e torcida na chegada
+    const crowd = [];
+    if (course.crowd) {
+      const person = (x, d, tx, td, arms, n) => {
+        const kid = n % 5 === 3, r = makeRider(kid ? 'crianca' : 'adulto', null, env, kid ? { ...looks[n % looks.length], face: 'crianca' } : looks[(n * 3 + 1) % looks.length], { lite: true, pack: n % 4 === 0, helmet: n % 3 === 0 ? 'gorro' : true });
+        r.root.position.set(x, ground(x, d), -d); r.root.rotation.y = Math.atan2(x - tx, td - d); r.at = d; r.arms = arms; scene.add(r.root); crowd.push(r);
+      };
+      const free = (x, d) => course.near(d).every(o => Math.hypot(o.x - x, o.d - d) > o.r + 1.6); let n = 0;
+      for (let i = 0; i < 6; i++) {
+        const s = i % 2 ? 1 : -1; let d = 26 + i * (course.length - 90) / 6, x = 0;
+        for (let k = 0; k < 12; k++, d += 3) { x = course.center(d) + s * (course.width(d) + 1.9); if (free(x, d)) break; }
+        const size = i % 3 === 1 ? 3 : 2; for (let k = 0; k < size; k++) { const a = k / size * 6.28 + i; person(x + Math.cos(a) * .75, d + Math.sin(a) * .75, x, d, ['solto', 'cintura', 'telefone'][(i + k) % 3], n++); }
+      }
+      for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, d = course.length + 1 + Math.floor(i / 2) * 1.5, x = course.center(d) + s * (course.width(d) * .72 + 1.5 + (i % 3) * .3); person(x, d, course.center(d), course.length - 26, i % 3 === 1 ? 'acenar' : 'festa', n++); }
+    }
+    const live = (t, d) => { for (const r of crowd) { const gap = Math.abs(r.at - d); r.root.visible = gap < 170; if (gap < 60 || !r.posed) { r.posed = true; SKI.pose.stand(r, t, { arms: r.arms }); } } };
 
     // Marcas na neve
     const MARKS = 420, marks = new Float32Array(MARKS * 18), markGeo = new T.BufferGeometry();
@@ -577,6 +611,7 @@
       backdrop.position.copy(camera.position); floor.position.y = Math.max(-300, bottom - camera.position.y);
       sun.target.position.set(focus.x, focus.y, focus.z - 16); sun.position.copy(sun.target.position).addScaledVector(dir, 85);
       const d = -focus.z;
+      live(t, d);
       for (const c of chunks) c.im.visible = c.from + 120 > d - 30 && c.from < d + look.far;
       for (let i = 0; i < gates.length; i++) gates[i].group.visible = Math.abs(course.gates[i].d - d - 100) < 200;
       for (let i = 0; i < 60; i++) {
@@ -606,9 +641,9 @@
       }
     }
     function markGate(i, ok) { const c = gates[i].cloth; c.color.set(ok ? '#1fbf5f' : '#9aa3b2'); c.emissive.set(ok ? '#1fbf5f' : '#000000'); }
-    function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { m.map?.dispose(); m.dispose(); } }); }
+    function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { if (!m.map?.userData.keep) m.map?.dispose(); m.dispose(); } }); }
 
-    return { scene, env, sun, others, ground, track, puff, update, markGate, dispose };
+    return { scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose };
   }
 
   Object.assign(SKI, { makeWorld, makeRider, outfits });

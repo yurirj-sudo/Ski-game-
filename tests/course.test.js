@@ -56,7 +56,7 @@ test('bater derruba, custa tempo e o jogo continua', () => {
   const rock = c.obstacles.find(o => o.kind === 'rock');
   s.x = rock.x; s.d = rock.d - 0.5; s.speed = 10;
   assert.ok(SKI.step(c, s, {}, 1 / 120).some(e => e.type === 'crash'));
-  for (let i = 0; i < 200; i++) SKI.step(c, s, {}, 1 / 120);
+  for (let i = 0; i < 420; i++) SKI.step(c, s, {}, 1 / 120);
   assert.equal(s.down, 0); assert.ok(s.d > rock.d - 0.5);
 });
 
@@ -100,4 +100,17 @@ test('manobra pedida perto demais do chão vira tombo e não paga', () => {
 
 test('do chão, o botão de manobra salta e cai em pé', () => {
   for (const who of ['adulto', 'crianca']) for (let n = 0; n < 6; n++) { const o = flat(0.18, { speed: 20, turnNext: n }); SKI.step(o.c, o.s, { trick: true }, 1 / 120); run(o, 1.5); assert.equal(o.s.crashes, 0); assert.ok(o.s.money > 0); }
+});
+
+test('batida forte arremessa longe; batida fraca, pouco', () => {
+  const far = v => { const o = flat(0.18, { speed: v }); o.c.near = () => [{ kind: 'rock', x: o.s.x, d: 300.5, r: 0.85, h: 0.66, size: 1 }]; const e = run(o, 0.1).find(e => e.type === 'crash'); assert.equal(Math.round(e.speed), v); let top = 0; while (o.s.down) { SKI.step(o.c, o.s, {}, 1 / 120); top = Math.max(top, o.s.air); } return [o.s.d - 300, top]; };
+  const [a, ha] = far(6), [b, hb] = far(38); assert.ok(a < 6 && ha < 1.2, `fraca ${a} ${ha}`); assert.ok(b > 25 && hb > 1.5, `forte ${b} ${hb}`);
+});
+
+test('pista privada vazia, pista cheia com gente que não atravessa obstáculo', () => {
+  for (const p of SKI.places) {
+    assert.equal(SKI.makeCourse(p, false).skiers.length, 0); const c = SKI.makeCourse(p, true), s = SKI.newRun(c, 'adulto'); assert.ok(s.skiers.length > 10);
+    let hits = 0; for (let i = 0; i < 40 * 60; i++) { s.d = Math.min(c.length - 5, s.d + 0.3); s.x = c.center(s.d); s.safe = 1; s.speed = 0; const d = s.d; SKI.step(c, s, {}, 1 / 60); s.d = d; if (i > 60) for (const k of s.skiers) if (c.obstacles.some(o => Math.hypot(o.x - k.x, o.d - k.d) < o.r * 0.8)) hits++; }
+    assert.ok(hits < 12, p.id + ' ' + hits);
+  }
 });

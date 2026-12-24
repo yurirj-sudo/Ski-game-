@@ -26,6 +26,7 @@ h2{font:700 21px/1.1 var(--head)}
 .choice{display:grid;gap:8px}
 .choice button{font-weight:600;padding:6px 10px;gap:8px}
 .choice svg{height:46px;width:28px;flex:none}
+#crowd svg{width:auto}.pair>:last-child{grid-column:1/-1}.pair>:last-child .choice{grid-template-columns:1fr 1fr}
 .choice [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 #about{margin-top:auto;padding-top:10px;min-height:92px}
 .mountain{overflow:hidden;position:relative}

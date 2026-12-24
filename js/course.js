@@ -18,6 +18,7 @@
     rock: { r: 0.85, h: 0.66 }, log: { r: 1.1, h: 0.55 }, snowman: { r: 0.55, h: 1.4 },
     pine: { r: 0.5, h: 9 },
   };
+  const CROWD = 18;
   const RAMP = { half: 2.6, length: 6, height: 1.35 };
   const GATE_PENALTY = 3, JUMP_BONUS = 1;
   // O mundo do jogo é maior e mais rápido que o real, para dar emoção; o velocímetro mostra a velocidade que se sente
@@ -33,7 +34,8 @@
   const FREE = ['costas', 'giro720', 'pegada', 'parafuso', 'aguia', 'giro']; // sem direção: vai alternando o que couber no salto
 
   // d = metros percorridos ladeira abaixo; x = posição lateral
-  function makeCourse(place) {
+  // crowd: false = pista só do jogador; true = cheia de gente
+  function makeCourse(place, crowd = null) {
     const rnd = random(place.seed), L = place.path.reduce((a, t) => a + t[0], 0), phase = rnd() * 6;
     // Desenrola os trechos de metro em metro, suaviza as emendas e soma direção e declive
     const BEFORE = 90, N = Math.round(BEFORE + L + 280), tables = [1, 2, 3].map(k => {
@@ -120,8 +122,9 @@
     scatter('rock', place.sideRocks);
 
     const skiers = [];
-    for (let i = 0; i < place.skiers; i++)
-      skiers.push({ d0: 190 + i * (L - 420) / Math.max(1, place.skiers - 1), phase: rnd() * 6, speed: place.topSpeed * (0.42 + rnd() * 0.12) });
+    const many = crowd === null ? place.skiers : crowd ? CROWD : 0;
+    for (let i = 0; i < many; i++)
+      skiers.push({ d0: crowd ? 24 + i * 9 : 190 + i * (L - 420) / Math.max(1, many - 1), phase: rnd() * 6, speed: place.topSpeed * ((crowd ? 0.2 : 0.42) + rnd() * (crowd ? 0.22 : 0.12)), wide: crowd ? 0.35 + rnd() * 0.4 : 0.55 });
 
     const buckets = new Map();
     for (const o of [...obstacles, ...scenery]) {
@@ -132,7 +135,7 @@
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, width, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
+    return { place, length: L, width, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, crowd: !!crowd, near };
   }
 
   function rampLift(course, x, d) {
@@ -150,13 +153,19 @@
       characterId, gearId,
       body: { radius: c.radius, turn: c.turn * g.turn * (extra.turn || 1), topSpeed: c.topSpeed * g.topSpeed * (extra.speed || 1), jump: c.jump * g.jump * (extra.jump || 1), grip: course.place.grip * g.grip, powder: g.powder },
       x: 0, d: 0, speed: 0, heading: 0, travel: 0,
-      air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false, push: 0, trick: null, combo: [], turnNext: 0, streak: 0, money: 0,
+      air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false, push: 0, trick: null, fall: null, combo: [], turnNext: 0, streak: 0, money: 0,
       time: 0, down: 0, safe: 0, nextGate: 0, passed: 0, missed: 0, jumps: 0, crashes: 0, finished: false,
       skiers: course.skiers.map(s => ({ ...s, d: s.d0, x: course.center(s.d0), t: 0, heading: 0 })),
     };
   }
 
   const rampPop = v => 2.6 + Math.min(v, 36) * 0.12;
+  // Tombo: quanto mais rápido, mais longe voa. keep = parte da velocidade que sobra depois da pancada
+  function throwOff(s, speed, dir, keep) {
+    const time = clamp(1.2 + speed * 0.05, 1.4, 3.2);
+    s.fall = { speed: speed * keep, dir: clamp(dir, -1.3, 1.3), t: 0, time, spins: Math.max(1, Math.round(speed / 14)), side: Math.random() < 0.5 ? -1 : 1 };
+    s.down = time + 0.35; s.air = Math.max(s.air, 0.25); s.vy = 1.2 + speed * 0.13; s.trick = null; s.push = 0;
+  }
   // Tempo que falta no ar, para saber o que ainda dá para fazer
   const airLeft = s => (s.vy + Math.sqrt(s.vy * s.vy + 27 * s.air)) / 13.5;
   function startTrick(s, input, events) {
@@ -177,14 +186,23 @@
 
     for (const k of s.skiers) {
       if (k.d - s.d < 170 && k.d < course.length + 25) { k.d += k.speed * dt; k.t += dt; }
-      const x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.width(k.d) * 0.55;
+      // Pista cheia: quem ficou para trás reaparece lá na frente, para nunca esvaziar
+      if (course.crowd && k.d < s.d - 30 && s.d + 190 < course.length) { k.d = s.d + 95 + k.phase * 13; k.x = course.center(k.d); k.heading = 0; }
+      let x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.width(k.d) * k.wide;
+      for (const o of course.near(k.d + 5)) { const gap = x - o.x, room = o.r + 1.6; if (Math.abs(o.d - k.d - 5) < 9 && Math.abs(gap) < room) x = o.x + (gap < 0 ? -room : room); } // desvia de árvore e pedra
       k.heading += (clamp((x - k.x) / dt / k.speed, -0.8, 0.8) - k.heading) * Math.min(1, dt * 5);
       k.x = x;
     }
 
     if (s.down > 0) {
-      s.down -= dt; s.air = Math.max(0, s.air - 5 * dt);
-      if (s.down <= 0) { s.down = 0; s.speed = 3; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
+      s.down -= dt; const f = s.fall;
+      if (f) { // arremessado: voa, quica e escorrega até parar
+        f.t = Math.min(f.time, f.t + dt); const v = f.speed * (1 - f.t / f.time) ** 1.2, off = s.x + Math.sin(f.dir) * v * dt - course.center(s.d), edge = course.width(s.d) + 12;
+        s.x = course.center(s.d) + clamp(off, -edge, edge); s.d = Math.min(course.length - 3, s.d + Math.cos(f.dir) * v * dt); s.speed = v;
+        s.vy -= 13.5 * dt; s.air += s.vy * dt;
+        if (s.air <= 0) { s.air = 0; if (s.vy < -2.2 && f.t < f.time * 0.8) { s.vy *= -0.42; events.push({ type: 'bounce', speed: v }); } else s.vy = 0; }
+      }
+      if (s.down <= 0) { s.down = 0; s.air = s.vy = 0; s.fall = null; s.speed = 3; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
       return events;
     }
 
@@ -247,7 +265,7 @@
         const half = s.trick, missed = half && half.t < half.time * 0.8; if (half && !missed) s.combo.push(half.id);
         s.trick = null;
         const kinds = new Set(s.combo).size, pay = missed ? 0 : s.combo.reduce((m, id) => m + TRICKS[id].pay, 0) * (kinds > 1 ? kinds : 1), names = s.combo.map(id => TRICKS[id].name); s.combo = [];
-        if (missed && !s.safe) { s.down = 1.5; s.speed = 0; s.crashes++; s.streak = 0; events.push({ type: 'crash', kind: 'trick', speed: 0 }); return events; }
+        if (missed && !s.safe) { throwOff(s, s.speed, s.travel, 0.45); s.crashes++; s.streak = 0; events.push({ type: 'crash', kind: 'trick', speed: 0 }); return events; }
         if (pay) s.money += pay; events.push({ type: 'land', bonus, pay, names });
       }
     }
@@ -263,7 +281,8 @@
       const hit = course.near(s.d).find(o => s.air < o.h * o.size && Math.hypot(o.x - s.x, o.d - s.d) < o.r * o.size + c.radius)
         || s.skiers.find(k => s.air < 1.5 && Math.hypot(k.x - s.x, k.d - s.d) < 0.5 + c.radius);
       if (hit) {
-        const speed = s.speed; s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++; s.trick = null; s.combo = []; s.streak = 0;
+        const speed = s.speed, tree = hit.kind === 'pine', away = Math.sign(s.x - hit.x) || 1;
+        throwOff(s, speed, s.travel + away * (tree ? 0.9 : 0.12), tree ? 0.4 : 0.75); s.onRamp = s.fromRamp = false; s.crashes++; s.trick = null; s.combo = []; s.streak = 0;
         events.push({ type: 'crash', kind: hit.kind || 'skier', speed });
       }
     }
