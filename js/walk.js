@@ -33,17 +33,20 @@
 
   const dotMap = (() => { let t; return () => t ||= K.kit.drawn(64, 64, c => { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(32, 32, 22, 0, 7); c.stroke(); c.fillStyle = '#ff5a1f'; c.beginPath(); c.arc(32, 32, 12, 0, 7); c.fill(); }); })();
 
+  // Roupa de piscina de cada idade; a pele é a mesma de quem está em casa
+  K.swimwear = who => ({ ...K.outfits[who], ...K.people.casa, face: undefined, swim: who === 'crianca' ? { top: '#1f7fd0', trim: '#ffffff', shorts: '#f5c518' } : { top: '#1c2a44', trim: '#ffffff', shorts: '#12904a' } });
+
   // hurt: chega de gesso e muletas. hooks: { onActions, onLeg, onNight, toast, shop, leave }
   K.makeVisit = function ({ world, house, who, hurt = false, gear: hands = null, at = null }, hooks) {
     const scene = world.scene, ground = world.ground, UP = house.up, FRONT = house.front, nav = makeNav(house); scene.add(house.g);
     const lvl = house.levels.map(l => ({ solid: [...l.walls, ...l.things, ...(l.voids || [])], tall: [...l.walls, ...l.things.filter(b => b[4])] }));
-    const p = V(at?.[0] ?? house.start[0], 0, at?.[1] ?? house.start[1]), leg = { hurt, week: hurt ? 0 : WEEKS }, vel = V(); let l = at?.[2] || 0, yaw = at?.[3] || 0, face = yaw, tilt = .2, hero, cast, load = null, gear = hands, rest = null, busy = null, clock = 0, looked = -9, shown = null, dist = 3, path = null, after = null, stuck = 0;
+    const p = V(at?.[0] ?? house.start[0], 0, at?.[1] ?? house.start[1]), leg = { hurt, week: hurt ? 0 : WEEKS }, vel = V(); let l = at?.[2] || 0, yaw = at?.[3] || 0, face = yaw, tilt = .2, hero, cast, load = null, gear = hands, rest = null, busy = null, clock = 0, looked = -9, shown = null, dist = 3, path = null, after = null, stuck = 0, swim = null, soaked = false;
     const eye = V(), aim = V(), look = V(), hold = V(), tmp = V(), night = v => hooks.onNight(v);
     const ribs = o => { scene.remove(o.root); o.root.traverse(m => { m.skeleton?.dispose(); for (const x of [m.material].flat()) x?.dispose?.(); }); };
     function dress() {
-      if (hero) ribs(hero); hero = K.makeRider(who, null, world.env, gear ? K.wallet.look(who, gear) : K.wallet.home?.(who) || K.people.casa, { helmet: gear ? true : null, pack: false }); scene.add(hero.root); cast = load = null;
+      if (hero) ribs(hero); hero = K.makeRider(who, null, world.env, soaked ? K.swimwear(who) : gear ? K.wallet.look(who, gear) : K.wallet.home?.(who) || K.people.casa, { helmet: gear && !soaked ? true : null, pack: false }); scene.add(hero.root); cast = load = null;
       if (leg.hurt) { cast = legWrap(hero, 'gesso'); hero.boots[1].g.visible = false; }
-      if (gear) { const L = K.wallet.look(who, gear), u = hero.u; load = new T.Group(); hero.body.add(load); if (gear === 'snowboard') { const b = board(house.hard, house.black, L.board || '#3b2a7a', L.boardTop || '#ff7a2f'); b.scale.setScalar(u * .95); b.position.y = -.72 * u; load.add(b); } else for (const s of [-.045, .045]) { const b = ski(house.hard, house.black, L.skis || '#d8dce2', L.stripe || '#20242e', 1.6); b.scale.setScalar(u * .95); b.position.set(s * u, -.62 * u, 0); load.add(b); } }
+      if (gear && !soaked) { const L = K.wallet.look(who, gear), u = hero.u; load = new T.Group(); hero.body.add(load); if (gear === 'snowboard') { const b = board(house.hard, house.black, L.board || '#3b2a7a', L.boardTop || '#ff7a2f'); b.scale.setScalar(u * .95); b.position.y = -.72 * u; load.add(b); } else for (const s of [-.045, .045]) { const b = ski(house.hard, house.black, L.skis || '#d8dce2', L.stripe || '#20242e', 1.6); b.scale.setScalar(u * .95); b.position.set(s * u, -.62 * u, 0); load.add(b); } }
     }
     let poles = null; function setPoles(on) { if (on && !poles) { const before = hero.body.children.length; poles = crutches(hero); poles.parts = hero.body.children.slice(before); poles.of = hero; } if (poles && poles.of !== hero) { poles = null; return on && setPoles(true); } if (poles) { poles.parts.forEach(o => { o.visible = on; }); if (on) poles(); } }
     dress(); hero.root.rotation.y = face;
@@ -58,10 +61,35 @@
     const POSES = { deitar: t => lie(hero, t, { raise: .35, hurt: 0, broken: leg.hurt }), sofa: (t, r) => lounge(t, r.seat, leg.hurt && !r.short, r.stretch), sentar: (t, r) => { const k = seatK(); if (r.music) { const n = Math.floor(t * 3); if (n !== r.note) { r.note = n; K.sound.note?.(n); } } sit(hero, t, { seat: r.seat / k, nod: r.music ? .15 : 0, look: Math.sin(t * .3) * .25, reach: r.music ? [-1, 1].map(s => [s * (.2 + Math.sin(t * .8 + s) * .1) / k, (.84 + Math.abs(Math.sin(t * 9 + s)) * .025) / k, -.5 / k]) : null }); },
       boiar: t => { lie(hero, t, { raise: .1, broken: false }); const S = hero.S; S.free = true; [-1, 1].forEach((s, i) => { S.hand[i].set(s * (.62 + Math.sin(t * .9) * .08) * u(), .12 * u(), .22 * u()); S.foot[i].y += Math.sin(t * 2.4 + i * 3) * .05 * u(); }); hero.solve(S); },
       luneta: t => { stand(hero, t, { arms: 'telefone' }); } };
+    // ---------- nadar ----------
+    // e = quanto o corpo está deitado (0 em pé batendo perna, 1 nadando); under = mergulho
+    const rings = Array.from({ length: 7 }, () => { const m = new T.Mesh(new T.RingGeometry(.86, 1, 30), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.t = 9; scene.add(m); return m; }); let ringAt = 0;
+    const ripple = (x, z, k = 1) => { const m = rings[ringAt++ % rings.length]; m.position.set(x, UP + swim.y + .025, z); m.userData.t = 0; m.userData.k = k; };
+    const wear = on => { if (soaked === on) return; soaked = on; const f = hero.root.rotation.y; dress(); hero.root.rotation.y = f; K.sound.push(); };
+    const foot = V(), hand = V();
+    function swimPose(t, q) {
+      const S = base(hero), U = u(), e = q.e, c = q.stroke, arm = .5 * U; S.free = true; S.hip.set(0, mix(-.56, -.13, e) * U, mix(0, .3, e) * U); hero.turnTo(S.q, -mix(.08, 1.47, e), 0, Math.sin(c) * .22 * e); hero.turnTo(S.bend, mix(-.05, .1, e)); hero.turnTo(S.look, mix(0, .72, e) * (1 - q.under * .6), Math.sin(c) * .25 * e);
+      [-1, 1].forEach((s, i) => {
+        const a = c + (i ? Math.PI : 0), rec = Math.sin(a); // crawl: um braço puxa por baixo enquanto o outro volta por cima
+        S.hand[i].set(s * (.42 + Math.cos(t * 2.1) * .13) * U, (-.2 + Math.sin(t * 4.2) * .05) * U, (-.3 + Math.sin(t * 2.1) * .1) * U).lerp(hand.set(s * (.2 + .1 * Math.max(0, rec)) * U, (-.06 + rec * .34) * U, (-.24 - Math.cos(a) * .56) * U), e); S.elbow[i].set(s * 1, mix(-.4, .9, e), mix(.4, .1, e));
+        const k = Math.sin(t * mix(3.4, 13, e) + i * Math.PI); S.foot[i].set(s * mix(.17 + k * .05, .09, e) * U, mix(-1.27, -.16 + k * .085, e) * U, (mix(k * .16, .3, e)) * U + e * hero.LEG * .97); S.knee[i].set(s * mix(.5, .1, e), mix(.4, -1, e), mix(-1, -.12, e)); hero.turnTo(S.sole[i], mix(-.5, -2.3, e), 0);
+      }); hero.solve(S);
+    }
+    function swimStep(dt, stick, pushed) {
+      const q = swim, fast = hooks.running?.() ? 1.9 : 1.15; let wx = 0, wz = 0; q.t += dt;
+      if (pushed > .1) { q.goal = null; const a = yaw - Math.atan2(stick.x, stick.y); wx = -Math.sin(a) * fast * pushed; wz = -Math.cos(a) * fast * pushed; if (clock - looked > .7) yaw -= stick.x * dt * 1.3; } else if (q.goal) { const dx = q.goal[0] - p.x, dz = q.goal[1] - p.z, d = Math.hypot(dx, dz); if (d < .15) q.goal = null; else { const v = fast * Math.min(1, .3 + d); wx = dx / d * v; wz = dz / d * v; if (clock - looked > 1.2) yaw += near(Math.atan2(-dx, -dz) - yaw) * (1 - Math.exp(-dt * 1.4)); } }
+      if (wx || wz) q.float = false; const g = 1 - Math.exp(-dt * (wx || wz ? 2.6 : 1.7)); vel.x += (wx - vel.x) * g; vel.z += (wz - vel.z) * g; p.x += vel.x * dt; p.z += vel.z * dt; const m = .42, x = clamp(p.x, q.x0 + m, q.x1 - m), z = clamp(p.z, q.z0 + m, q.z1 - m); if (x !== p.x) vel.x = 0; if (z !== p.z) vel.z = 0; p.x = x; p.z = z;
+      const v = Math.hypot(vel.x, vel.z); if (v > .15) face += near(Math.atan2(-vel.x, -vel.z) - face) * (1 - Math.exp(-dt * 4)); if (q.dive > 0) q.dive -= dt; q.under += ((q.dive > 0 ? 1 : 0) - q.under) * (1 - Math.exp(-dt * 3.2)); q.e += (Math.max(smooth(.2, .75, v), q.under) - q.e) * (1 - Math.exp(-dt * 3.4)); const before = q.stroke; q.stroke += dt * (1.2 + v * 3.1) * (.15 + q.e);
+      if (Math.floor(before / Math.PI) !== Math.floor(q.stroke / Math.PI) && q.e > .5 && q.under < .3) { K.sound.stroke?.(); ripple(p.x - Math.sin(face) * .5, p.z - Math.cos(face) * .5, .7); } if ((q.idle = (q.idle || 0) + dt) > 1.3 && v < .3) { q.idle = 0; ripple(p.x, p.z, .9); }
+      hero.root.position.set(p.x, UP + q.y + Math.sin(clock * 1.7) * .018 - q.under * .62, p.z); hero.root.rotation.set(0, face, 0); if (q.float) { hero.root.position.y -= .2 * u(); POSES.boiar(clock, q); } else swimPose(clock, q);
+    }
+    const splash = k => { K.sound.splash?.(k); for (let i = 0; i < 3; i++) ripple(p.x + Math.sin(i * 2) * .15, p.z + Math.cos(i * 2) * .15, .8 + i * .45); world.puff(p.x, UP + swim.y + .1, p.z, 0, 1.6 * k, 0, Math.round(26 * k), 1.7, 1, .5); };
+    function leavePool() { if (!swim) return; splash(.5); const o = swim.out; swim = null; p.set(o[0], 0, o[1]); vel.set(0, 0, 0); wear(false); }
     const stop = () => { path = after = null; goal.visible = false; };
     const ctx = {
       hooks, leg, get gear() { return gear; }, get hero() { return hero; }, toast: hooks.toast, pos: p,
-      settle(r) { stop(); rest = r; rest.t = 0; l = r.l || 0; hero.root.position.set(r.x, r.y + UP + house.levels[l].y, r.z); hero.root.rotation.y = r.turn; yaw = r.cam[0]; tilt = r.cam[2]; dist = r.cam[1]; vel.set(0, 0, 0); K.sound.push(); },
+      swim(pool) { if (leg.hurt) return hooks.toast('O gesso não pode molhar'); stop(); swim = { ...pool, t: 0, e: 0, under: 0, dive: 0, stroke: 0, goal: null, float: false }; wear(true); p.set(pool.from[0], 0, pool.from[1]); vel.set(0, 0, 0); face = Math.atan2(p.x - (pool.x0 + pool.x1) / 2, p.z - (pool.z0 + pool.z1) / 2); yaw = face; tilt = .42; splash(1); hooks.toast('Bora nadar!'); },
+      settle(r) { stop(); if (r.swim && leg.hurt) return hooks.toast('O gesso não pode molhar'); if (r.swim) { wear(true); K.sound.splash?.(.6); } rest = r; rest.t = 0; l = r.l || 0; hero.root.position.set(r.x, r.y + UP + house.levels[l].y, r.z); hero.root.rotation.y = r.turn; yaw = r.cam[0]; tilt = r.cam[2]; dist = r.cam[1]; vel.set(0, 0, 0); K.sound.push(); },
       play(time, x, z, turn, pose, done) { stop(); busy = { t: 0, time, pose, done }; vel.set(0, 0, 0); if (x !== null) { p.x = x; p.z = z; } if (turn !== null) face = turn; },
       grab(kind) { if (leg.hurt) return hooks.toast('Primeiro a perna precisa sarar'); gear = gear === kind ? null : kind; dress(); hooks.toast(gear ? (gear === 'esqui' ? 'Esquis no ombro. Agora é só sair pela porta' : 'Prancha na mão. Agora é só sair pela porta') : 'Guardado no armário'); K.sound.cash(); },
       pet(x, z, turn) { ctx.play(2.6, x, z, turn, (t, q) => kneel(hero, t, { down: Math.min(1, q * 5, (1 - q) * 5), lean: .9, reach: [[-.12, .34 + Math.sin(t * 7) * .02, -.55], [.12, .36, -.55 + Math.sin(t * 7) * .05]] })); },
@@ -75,18 +103,19 @@
         cue.visible = b > .4; cue.position.set(tip[0], tip[1], tip[2] + pull); cue.rotation.set(Math.PI / 2 - .1, 0, 0); if (q > .62 && !busy.hit) { busy.hit = true; shoot(); K.sound.bump(.4); } if (q >= 1) cue.visible = false;
       }); },
     };
-    const riseUp = () => { p.set(rest.out[0], 0, rest.out[1]); face = yaw = hero.root.rotation.y; rest = null; night(0); };
+    const riseUp = () => { if (rest.swim) wear(false); p.set(rest.out[0], 0, rest.out[1]); face = yaw = hero.root.rotation.y; rest = null; night(0); };
     const heal = () => { leg.week = WEEKS; if (!leg.hurt) return; leg.hurt = false; dress(); K.sound.bonus(); hooks.toast('Perna nova! O gesso saiu'); hooks.onLeg(null); };
 
     // ---------- o que dá para fazer aqui ----------
     const usable = s => !(s.free && gear) && (!s.when || s.when(ctx)), wallIn = (x, z, q) => lvl[q].tall.length && house.levels[q].walls.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
     const clear = s => { for (let i = 1; i < 8; i++) if (wallIn(mix(p.x, s.x, i / 8), mix(p.z, s.z, i / 8), l)) return false; return true; }; // não oferece o que está do outro lado da parede
     function actions() {
+      if (swim) return [{ name: 'Sair da piscina', main: true, do: leavePool }, { name: 'Mergulhar', do: () => { if (swim.dive <= 0) { swim.dive = 2.6; swim.float = false; splash(.7); } } }, { name: swim.float ? 'Nadar' : 'Boiar', do: () => { swim.float = !swim.float; swim.goal = null; } }];
       if (busy) return []; const as = s => ({ name: val(s.name, ctx), main: s.main, do: () => s.do(ctx) }); if (rest) return [{ name: { boiar: 'Sair da água', luneta: 'Parar de olhar' }[rest.kind] || 'Levantar', main: !leg.hurt, do: riseUp }, ...(rest.extra || []).map(as)];
       const out = gear && !leg.hurt && p.z < -.5 && !l ? [{ name: 'Calçar e descer', main: true, do: () => hooks.leave({ gear, x: p.x, d: -p.z }) }] : [];
       return [...out, ...house.spots.map(s => ({ s, d: Math.hypot(p.x - s.x, p.z - s.z) })).filter(({ s, d }) => (s.l || 0) === l && d < s.r && usable(s) && clear(s)).sort((a, b) => a.d - b.d).slice(0, 3).map(({ s }) => as(s))];
     }
-    function go(x, z, level, then = null) { if (busy) return false; if (rest) riseUp(); const r = nav({ x: p.x, z: p.z, l }, { x, z, l: level }); if (!r) return false; path = r; after = then; stuck = 0; const e = r.at(-1) || { x: p.x, z: p.z }; goal.visible = true; goal.position.set(e.x, floorAt(e.x, e.z, level) + .02, e.z); return true; }
+    function go(x, z, level, then = null) { if (busy) return false; if (swim) leavePool(); if (rest) riseUp(); const r = nav({ x: p.x, z: p.z, l }, { x, z, l: level }); if (!r) return false; path = r; after = then; stuck = 0; const e = r.at(-1) || { x: p.x, z: p.z }; goal.visible = true; goal.position.set(e.x, floorAt(e.x, e.z, level) + .02, e.z); return true; }
 
     // ---------- corpo no espaço ----------
     const stairAt = (x, z, q) => house.stairs.find(s => (q === s.from || q === s.to) && x > s.x0 - .02 && x < s.x1 + .02 && z > s.z0 - .02 && z < s.z1 + .02);
@@ -97,20 +126,21 @@
       p.x = clamp(p.x, house.box[0], house.box[2]); p.z = clamp(p.z, house.box[1], house.box[3]);
     }
     function camera(cam, dt, snap) {
-      const h = K.characters[who].height, r = rest, base0 = UP + house.levels[l].y, tx = r ? r.x : p.x, tz = r ? r.z : p.z, ty = r ? r.y + base0 + r.aim : p.y + h * (.8 + tilt * .1), want = r ? r.cam[1] : (cam.aspect < .8 ? 3.5 : 3.2) * mix(.8, 1, smooth(1, 1.75, h)); aim.set(tx, ty, tz);
+      const h = K.characters[who].height, r = rest, base0 = UP + house.levels[l].y, tx = r ? r.x : p.x, tz = r ? r.z : p.z, ty = r ? r.y + base0 + r.aim : swim ? UP + swim.y + .28 - swim.under * .3 : p.y + h * (.8 + tilt * .1), want = r ? r.cam[1] : (cam.aspect < .8 ? 3.5 : 3.2) * mix(.8, 1, smooth(1, 1.75, h)); aim.set(tx, ty, tz);
       const cy = Math.cos(tilt), dx = Math.sin(yaw) * cy, dz = Math.cos(yaw) * cy; let room = want; for (let i = 2; i <= 20; i++) { const q = want * i / 20, x = tx + dx * q, z = tz + dz * q; if (lvl[l].tall.some(b => x > b[0] - .16 && x < b[2] + .16 && z > b[1] - .16 && z < b[3] + .16)) { room = Math.max(.5, want * (i - 1) / 20); break; } }
       dist = snap ? room : dist + (room - dist) * (1 - Math.exp(-dt * (room < dist ? 14 : 2.5))); const inside = tz + dz * dist > .8 && house.levels[l].top; eye.set(tx + dx * dist, ty + Math.sin(tilt) * dist + (want - dist) * .26 + (r ? 0 : h * .12), tz + dz * dist);
-      if (inside) eye.y = Math.min(eye.y, Math.max(base0 + house.levels[l].top - .16, p.y + h + .1)); eye.y = Math.max(eye.y, .35); if (house.low?.(eye.x, eye.z, l)) eye.y = Math.min(eye.y, base0 + 2.05);
+      if (inside) eye.y = Math.min(eye.y, Math.max(base0 + house.levels[l].top - .16, p.y + h + .1)); eye.y = Math.max(eye.y, swim ? UP + swim.y + .55 : .35); if (house.low?.(eye.x, eye.z, l)) eye.y = Math.min(eye.y, base0 + 2.05);
       if (r?.kind === 'luneta') { cam.position.set(r.x - Math.sin(r.turn) * .9, base0 + 1.45, r.z - Math.cos(r.turn) * .9); cam.rotation.set(-tilt, yaw, 0, 'YXZ'); cam.fov = 17; cam.near = .08; cam.updateProjectionMatrix(); hero.root.visible = false; return; }
       if (snap) look.copy(aim); else look.lerp(aim, 1 - Math.exp(-dt * 16)); cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = cam.aspect < .8 ? 70 : 60; cam.near = .08; cam.updateProjectionMatrix(); hero.root.visible = r || dist > .75;
     }
     hooks.onLeg(leg.hurt ? leg : null);
     return {
-      get hero() { return hero; }, get pos() { return p; }, get level() { return l; }, set level(v) { l = v; }, get gear() { return gear; }, get yaw() { return yaw; }, get walking() { return !!path; }, get resting() { return rest; }, leg, house, group: house.g, heal, dress, actions, go, ctx,
+      get hero() { return hero; }, get pos() { return p; }, get level() { return l; }, set level(v) { l = v; }, get gear() { return gear; }, get yaw() { return yaw; }, get walking() { return !!path || !!swim?.goal; }, get resting() { return rest; }, leg, house, group: house.g, heal, dress, actions, go, ctx,
       rooms: house.rooms, goRoom(r) { return go(r.x, r.z, r.l || 0); },
       turn(dx, dy) { const k = rest?.kind === 'luneta' ? .25 : 1; yaw -= dx * k; tilt = clamp(tilt + dy * k, -.15, .8); looked = clock; },
       // Toque na tela (coordenadas de -1 a 1): numa bolinha vai lá e usa; no chão, só anda
       tap(nx, ny, cam) {
+        if (swim) { tmp.set(nx, ny, .5).unproject(cam).sub(cam.position).normalize(); const k = tmp.y > -.04 ? 5 : (UP + swim.y - cam.position.y) / tmp.y; swim.goal = [clamp(cam.position.x + tmp.x * k, swim.x0 + .45, swim.x1 - .45), clamp(cam.position.z + tmp.z * k, swim.z0 + .45, swim.z1 - .45)]; return true; }
         let best = null, bd = .13; house.spots.forEach((s, i) => { const m = marks[i]; if (!m?.visible) return; tmp.copy(m.position).project(cam); if (tmp.z > 1) return; const d = Math.hypot((tmp.x - nx) * cam.aspect, tmp.y - ny); if (d < bd) { bd = d; best = s; } });
         if (best) return go(best.x, best.z, best.l || 0, () => { if (usable(best)) best.do(ctx); });
         tmp.set(nx, ny, .5).unproject(cam).sub(cam.position).normalize(); const y = floorAt(p.x, p.z, l); if (tmp.y > -.04) { const far = 7; return go(p.x + tmp.x * far, p.z + tmp.z * far, l); }
@@ -123,7 +153,8 @@
           rest.t += dt; if (pushed > .5 && rest.t > .6) riseUp();
           else if (leg.hurt) { const before = Math.floor(leg.week); leg.week = Math.min(WEEKS, leg.week + dt / 1.9); night(.5 - .5 * Math.cos(leg.week * TAU)); if (Math.floor(leg.week) !== before) hooks.onLeg(leg); if (leg.week >= WEEKS) { night(0); const r = rest; heal(); ctx.settle(r); } }
         }
-        if (rest) { POSES[rest.kind](clock, rest); hero.root.position.set(rest.x, rest.y + UP + house.levels[l].y, rest.z); hero.root.rotation.set(0, rest.turn, 0); }
+        if (swim) swimStep(dt, stick, pushed);
+        else if (rest) { POSES[rest.kind](clock, rest); hero.root.position.set(rest.x, rest.y + UP + house.levels[l].y, rest.z); hero.root.rotation.set(0, rest.turn, 0); }
         else if (busy) {
           busy.t += dt; const q = busy.t / busy.time; p.y = floorAt(p.x, p.z, l); hero.root.position.copy(p); hero.root.rotation.y += near(face - hero.root.rotation.y) * (1 - Math.exp(-dt * 10)); busy.pose(clock, Math.min(1, q)); if (q >= 1) { const f = busy.done; busy = null; f?.(); }
         } else {
@@ -140,14 +171,15 @@
           stand(hero, clock, leg.hurt ? { arms: 'muletas', cast: true, nod: .05 } : {});
           if (load) { const S = hero.S; if (gear === 'snowboard') { hang(S, 1, 1, .07 * u(), -.46 * u(), -.02 * u()); S.elbow[1].set(1, 0, .6); load.position.set(.31 * u(), .98 * u(), 0); load.rotation.set(0, Math.PI / 2, 1.5, 'YXZ'); } else { hang(S, 1, 1, 0, -.06 * u(), -.3 * u()); S.elbow[1].set(.7, -1, .1); load.position.set(.15 * u(), 1.53 * u(), .02 * u()); load.rotation.set(1.86, 0, 0); } hero.solve(S); }
         }
+        for (const m of rings) { m.userData.t += dt; const a = m.userData.t / 1.5; m.visible = a < 1; if (a < 1) { m.scale.setScalar((.18 + a * .95) * m.userData.k); m.material.opacity = .5 * (1 - a); } }
         cast?.(); setPoles(leg.hurt && !rest && !busy); house.update(clock, dt, rest ? { x: rest.x, z: rest.z } : p, l); camera(cam, dt, snap); goal.scale.setScalar(1 + Math.sin(clock * 6) * .12);
-        marks.forEach((m, i) => { if (!m) return; const s = house.spots[i], d = Math.hypot(p.x - s.x, p.z - s.z); m.visible = !rest && !busy && (s.l || 0) === l && d < 6.5 && usable(s) && clear(s); m.material.opacity = 1 - smooth(4.5, 6.5, d); m.scale.setScalar(m.position.distanceTo(cam.position) * (.052 + Math.sin(clock * 3 + i) * .004) * (cam.aspect < .8 ? 1.15 : 1)); });
+        marks.forEach((m, i) => { if (!m) return; const s = house.spots[i], d = Math.hypot(p.x - s.x, p.z - s.z); m.visible = !rest && !busy && !swim && (s.l || 0) === l && d < 6.5 && usable(s) && clear(s); m.material.opacity = 1 - smooth(4.5, 6.5, d); m.scale.setScalar(m.position.distanceTo(cam.position) * (.052 + Math.sin(clock * 3 + i) * .004) * (cam.aspect < .8 ? 1.15 : 1)); });
         const list = actions(), key = list.map(a => a.name).join('|'); if (key !== shown) { shown = key; hooks.onActions(list); }
       },
       // Esconde o corpo e as bolinhas enquanto a mesa de sinuca toma a tela
       refresh() { shown = null; }, moveMark(s, at) { s.at = [at[0], at[1] - UP, at[2]]; const m = marks[house.spots.indexOf(s)]; m?.position.set(...at); },
       hide(body) { hero.root.visible = !body; for (const m of marks) if (m) m.visible = false; goal.visible = false; },
-      sleep() { ribs(hero); for (const m of marks) if (m) { scene.remove(m); m.material.dispose(); } scene.remove(goal); house.dark(); night(0); },
+      get swimming() { return swim; }, sleep() { for (const m of rings) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } ribs(hero); for (const m of marks) if (m) { scene.remove(m); m.material.dispose(); } scene.remove(goal); house.dark(); night(0); },
     };
   };
 })();

@@ -6,7 +6,7 @@
   function minha(world) {
     const H = K.builder(world, { seed: 3, tops: [3.3, 3.0] }), m = H.m, oak = H.map(H.wood('#c49a6c', 5, .28), .5, .16), walnut = H.map(H.wood('#6d4630', 6, .35), .6, .15), conc = H.map(H.concrete('#a5a6a5'), .85), stone = H.map(H.marble('#f1f0ee', '#7d828c'), .12, .6), slate = H.map(H.marble('#2c3036', '#9aa4b2'), .12, .6), deck = H.map(H.wood('#8d7a68', 6, .5, true), .75), dark = H.c('#262a33', .95), tile = H.map(H.tiles('#dfe3e4', 'rgba(90,100,110,.35)', 2), .3, .3);
     // Térreo
-    H.floor(-18, 3.8, 18, 22.3, oak); H.B(13.9, .02, 9.1, tile, 11, .01, 17.6); H.entry(-19, 19, deck, conc);
+    H.floor(-18, 3.8, 18, 22.3, oak, [[4, 13, 18, 22.3]]); H.floor(4, 13, 18, 22.3, tile, [[6.7, 16.4, 15.7, 20.4]]); H.entry(-19, 19, deck, conc);
     H.wall(-18.05, 4, -18.05, 22.2, conc, [{ at: 17.5, w: 5, h: 1.5, y: .95, kind: 'janela' }], .3); H.wall(18.05, 4, 18.05, 13, conc, [], .3); H.wall(-18, 22.25, 4, 22.25, m.plaster, [{ at: 0, w: 5, h: 1.6, y: .9, kind: 'janela' }], .3); H.glass(18, 13, 18, 22.2); H.glass(4, 22.2, 18, 22.2);
     H.glass(-18, 4, -1.7, 4); H.glass(1.7, 4, 18, 4); H.slider(0, 4);
     H.wall(4, 4.1, 4, 13, m.plaster, [{ at: 8, w: 3.2, h: 2.7, kind: 'vao' }]); H.wall(4, 13, 18, 13, m.plaster, [{ at: 6.2, w: 1.6, trim: walnut }]); H.wall(-4, 13, 4, 13, slate, []); H.wall(-4, 13, -4, 22.2, m.plaster, [{ at: 15, w: 1.5, trim: walnut }]); H.wall(4, 13, 4, 22.2, m.plaster, [{ at: 16, w: 1.5, trim: walnut }]);

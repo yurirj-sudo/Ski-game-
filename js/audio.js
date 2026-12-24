@@ -1,13 +1,13 @@
 // Sons sintetizados na hora (sem arquivos): vento, esqui na neve, bandeiras, tombo e chegada.
 (() => {
-  let ctx, master, wind, windFilter, carve, muted = false, level = 1;
+  let hiss, ctx, master, wind, windFilter, carve, muted = false, level = 1;
   function start() {
     if (ctx) { ctx.resume(); return; }
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     ctx = new A(); master = ctx.createGain(); master.gain.value = muted ? 0 : .8 * level; master.connect(ctx.destination);
     const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const loop = (type, f, q) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(master); s.start(); return [g, fl]; };
+    hiss = b; const loop = (type, f, q) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(master); s.start(); return [g, fl]; };
     [wind, windFilter] = loop('bandpass', 400, .7); [carve] = loop('highpass', 2600, .5);
   }
   // Motor da moto: duas ondas graves que sobem com a velocidade. gas < 0 desliga
@@ -23,6 +23,11 @@
     wind.gain.setTargetAtTime(s * s * .34, t, .15); windFilter.frequency.setTargetAtTime(280 + s * 900, t, .15);
     carve.gain.setTargetAtTime(grounded ? s * (.02 + Math.abs(turn) * .13) : 0, t, .05);
   }
+  // Sopro curto de ruído filtrado: água, neve, tecido
+  function burst(f, len = .3, vol = .2, at = 0, to = f, q = .8, type = 'bandpass') {
+    if (!ready()) return; const t = ctx.currentTime + at, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.03, len / 4)); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(fl).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + len + .02);
+  }
   function tone(f, at = 0, len = .16, type = 'triangle', vol = .22, to = f) {
     if (!ready()) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
@@ -36,7 +41,7 @@
     const bar = () => { for (let i = 0; i < 8; i++) { const t = i * .235; if (i % 2 === 0) tone(130, t, .2, 'sine', .3, 42); else tone(7200, t, .04, 'square', .025, 5200); const f = 110 * 2 ** ([0, 0, 3, 5, 7, 5, 3, 10][i] / 12); tone(f, t + .1, .11, 'sawtooth', .05, f); } }; bar(); beat = setInterval(bar, 1880); return true;
   }
   SKI.sound = {
-    party,
+    party, splash: (v = 1) => { burst(900, .5 * v, .3 * v, 0, 320); burst(2600, .35, .13 * v, .05, 900); }, stroke: () => burst(760, .32, .09, 0, 380),
     start, motion, motor,
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),
     count: go => tone(go ? 1046 : 523, 0, go ? .5 : .18, 'square', .12), jump: () => tone(300, 0, .25, 'sine', .2, 620),

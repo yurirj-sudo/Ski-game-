@@ -184,10 +184,12 @@
   }
 
   // Neve: ondulações do vento, veludo da máquina que pisa a pista, brilho de cristais
+  const HOLE = { value: new T.Vector4() }; // recorte no terreno para a piscina
   function snowMaterial(groomed, ice, sunDir) {
-    return patch(new T.MeshLambertMaterial({ color: '#ffffff' }), { sunV: { value: sunDir }, icy: { value: ice ? 1 : 0 } }, 'vW=position;vN=vec3(uv.x*5.,uv.y,0.);', {
-      top: 'uniform vec3 sunV;uniform float icy;',
+    return patch(new T.MeshLambertMaterial({ color: '#ffffff' }), { sunV: { value: sunDir }, icy: { value: ice ? 1 : 0 }, hole: HOLE }, 'vW=position;vN=vec3(uv.x*5.,uv.y,0.);', {
+      top: 'uniform vec3 sunV;uniform float icy;uniform vec4 hole;',
       color_fragment: `
+        if(vW.x>hole.x&&vW.x<hole.z&&vW.z>hole.y&&vW.z<hole.w)discard;
         float dist=length(cameraPosition-vW),near=1.-smoothstep(8.,60.,dist);
         float n1=texture2D(noise,vW.xz*.011).r,n2=texture2D(noise,vW.xz*.083).g,n3=texture2D(noise,vW.xz*.6).b;
         diffuseColor.rgb=vec3(.955,.972,1.)*mix(.9,1.04,n1*.5+n2*.35+n3*.15);
@@ -299,6 +301,7 @@
   });
 
   // Olha para -z. kind: adulto ou crianca; gear: esqui, snowboard ou null (a pé). lite: menos detalhe, para figurantes
+  const mixN = (a, b, t) => a + (b - a) * t, clampN = v => Math.max(0, Math.min(1, v));
   function makeRider(kind, gear, env = null, outfit = SKI.wallet?.look(kind, gear) || outfits[kind], { lite = false, helmet = true, pack = true } = {}) {
     const kid = kind === 'crianca', board = gear === 'snowboard', B = loadBody(lite ? (['asiatica', 'loira'].includes(outfit.face) ? 'adultaLeve' : 'adultoLeve') : kind), { J, u } = B;
     const look = outfit.face || (lite ? 'adulto' : kind), root = new T.Group(), body = new T.Group(); root.add(body);
@@ -321,8 +324,18 @@
       }
     });
     geo.setAttribute('color', new T.BufferAttribute(col, 3)); 
+    // Roupa de piscina: camiseta e bermuda justas, braços, pernas e pés de fora
+    if (outfit.swim) {
+      const pos = P.clone(), nor = B.g.attributes.normal, si = B.g.attributes.skinIndex, sw = B.g.attributes.skinWeight, N = SKI.bodies.bones, id = n => [N.indexOf(n + 'L'), N.indexOf(n + 'R')], fore = [...id('fore'), ...id('hand')], arm = id('arm'), skin = new T.Color(outfit.gloves || '#c98d66'), top = new T.Color(outfit.swim.top), trim = new T.Color(outfit.swim.trim), shorts = new T.Color(outfit.swim.shorts); geo.setAttribute('position', pos);
+      B.parts.forEach(([name, start, len]) => { if (name !== 'jacket' && name !== 'pants') return; const seen = new Set(); for (let q = start; q < start + len; q++) {
+        const i = B.index[q]; if (seen.has(i)) continue; seen.add(i); const x = P.getX(i), y = P.getY(i), shade = B.tone[i * 2] / 255; let c, thin = .012;
+        if (name === 'jacket') { const s = x < 0 ? 'L' : 'R', a = J['arm' + s], f = J['fore' + s]; let on = 0, w = 0; for (let k = 0; k < 4; k++) { const b = si.array[i * 4 + k], v = sw.array[i * 4 + k] / 255; if (fore.includes(b)) w += v; if (arm.includes(b)) on += v; } const along = ((x - a.x) * (f.x - a.x) + (y - a.y) * (f.y - a.y)) / ((f.x - a.x) ** 2 + (f.y - a.y) ** 2), bare = w > .4 || on > .5 && along > .55; thin = bare ? .021 : .013; c = bare ? skin : on > .5 && along > .47 ? trim : top; }
+        else { const s = x < 0 ? 'L' : 'R', a = J['thigh' + s].y, k = J['shin' + s].y, t = (a - y) / (a - k), bare = t > .72; thin = bare ? mixN(.02, .028, clampN((t - .72) / .8)) : .008; c = bare ? skin : t > .66 ? trim : shorts; }
+        pos.setXYZ(i, x - nor.getX(i) * thin * u, y - nor.getY(i) * thin * u, P.getZ(i) - nor.getZ(i) * thin * u); const l = .62 + shade * .4; col.set([c.r * l, c.g * l, c.b * l], i * 3);
+      } }); geo.attributes.color.needsUpdate = true;
+    }
     const names = SKI.bodies.bones, bones = names.map(() => new T.Bone()), bone = Object.fromEntries(names.map((n, i) => [n, bones[i]])); body.add(...bones);
-    const shell = cloth(env, true), plain = cloth(env, false), face = new T.MeshStandardMaterial({ map: faceMap(look), roughness: .62, alphaTest: .4, side: T.DoubleSide }), scalp = face.clone(); scalp.visible = !helmet;
+    const wet = outfit.swim && new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, envMap: env, envMapIntensity: .4 }), shell = wet || cloth(env, true), plain = wet || cloth(env, false), face = new T.MeshStandardMaterial({ map: faceMap(look), roughness: .62, alphaTest: .4, side: T.DoubleSide }), scalp = face.clone(); scalp.visible = !helmet;
     const figure = new T.SkinnedMesh(geo, [shell, plain, plain, face, scalp]); figure.castShadow = true; figure.frustumCulled = false; body.add(figure);
     figure.bind(new T.Skeleton(bones, names.map(n => new T.Matrix4().makeTranslation(-J[n].x, -J[n].y, -J[n].z))), new T.Matrix4());
 
@@ -343,6 +356,7 @@
     const boots = [-1, 1].map(() => {
       const g = new T.Group(); g.scale.setScalar(k); body.add(g);
       const sole = mesh(new T.CapsuleGeometry(.05, .19, 5, 12), boot, 0, -.035, -.045, g); sole.rotation.x = Math.PI / 2; sole.scale.set(1, 1, .95); mesh(box(.085, .03, .28), dark, 0, -.08, -.045, g);
+      if (outfit.swim) { g.clear(); const bare = soft(outfit.gloves || '#c98d66'), f = mesh(new T.CapsuleGeometry(.036, .15, 6, 12), bare, 0, -.052, -.055, g); f.rotation.x = Math.PI / 2 - .12; f.scale.set(1.12, 1, .72); mesh(new T.SphereGeometry(.043, 14, 10), bare, 0, -.03, .035, g).scale.set(.9, 1, 1); mesh(cyl(.033, .037, .14, 12), bare, 0, .04, .02, g); return { g, cuff: g }; }
       const cuff = mesh(lathe([[.05, -.05], [.058, 0], [.062, .08], [.07, .16], [.066, .19], [.05, .19]], 14), boot, 0, 0, 0, g);
       for (const y of [.03, .1]) mesh(box(.085, .014, .02), hard('#aeb4bd', .3, .8), 0, y, -.052 - y * .05, cuff);
       return { g, cuff };
@@ -653,7 +667,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
       const { x, d, half, text, color } = arch, W = half + .5, top = ground(x, d) + 4.4; for (const s of [-1, 1]) { const y = ground(x + s * W, d), post = new T.Mesh(cyl(.17, .17, top - y + 1, 10), mat('#ff5a1f')); post.position.set(x + s * W, (top + y) / 2, -d); post.castShadow = true; route.add(post); }
       const b = sign(text, color, '#ffffff', W * 2 + .4, 1.5, Math.min(150, 1500 / text.length)); b.position.set(x, top, -d); route.add(b);
     }
-    const world = { guide, scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose, shelter: null }; return world;
+    HOLE.value.set(0, 0, 0, 0); const world = { dig: (...b) => HOLE.value.set(...b), guide, scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose, shelter: null }; return world;
   }
 
   // Peças da paisagem que a mansão reaproveita
