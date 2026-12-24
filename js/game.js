@@ -76,7 +76,7 @@
   }
 
   const input = { steer: 0, brake: false, jump: false }, keys = new Set(), touches = new Map();
-  let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
+  let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
   const cam = new THREE.Vector3(), goal = new THREE.Vector3();
 
   function startRun() {
@@ -84,7 +84,7 @@
       setState('end'); $('hud').hidden = true;
       return dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload());
     }
-    run = K.newRun(course, pick.who, pick.gear); wait = 3.4; acc = spin = shake = lean = 0; keys.clear(); touches.clear(); input.jump = false;
+    run = K.newRun(course, pick.who, pick.gear); wait = 3.4; acc = spin = shake = lean = lastHeading = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = false;
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('dialog').hidden = true; $('toast').className = ''; $('big').textContent = '';
     const touch = matchMedia('(pointer:coarse)').matches; if (touch) body.classList.add('is-touch');
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, ↓ freia';
@@ -94,18 +94,18 @@
   // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
   // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
-    const back = 4.6 + run.speed * .045, d = run.d - back * Math.cos(run.travel * .5), y = world.ground(run.x, run.d) + run.air;
-    const x = run.x - Math.sin(run.travel * .5) * back * .8, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
+    const back = 4.4 + run.speed * .03, bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
+    const x = run.x - Math.sin(angle) * back, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
     const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
     goal.set(x, Math.max(world.ground(x, d) + 1.75, y + 2.7) + run.air * .15, -d);
     if (snap) cam.copy(goal);
-    cam.x += (goal.x - cam.x) * ease(7); cam.y += (goal.y - cam.y) * ease(13); cam.z = goal.z;
+    cam.x += (goal.x - cam.x) * ease(9); cam.y += (goal.y - cam.y) * ease(13); cam.z = goal.z;
     cam.y = Math.max(cam.y, world.ground(cam.x, d) + .9);
-    const fov = (camera.aspect < .8 ? 72 : 57) + run.speed * .4;
+    const fov = (camera.aspect < .8 ? 72 : 57) + Math.min(17, run.speed * .42);
     camera.fov += (fov - camera.fov) * ease(4); camera.updateProjectionMatrix();
     const down = Math.atan2(cam.y - y - 1, back), half = camera.fov * Math.PI / 360;
     const wanted = down - half * (.36 + steep * .34);
-    pitch += (wanted - pitch) * ease(6); yaw += (run.travel * .3 - yaw) * ease(6);
+    pitch += (wanted - pitch) * ease(6); yaw += (angle - yaw) * ease(5);
     shake = Math.max(0, shake - dt);
     camera.position.copy(cam); if (shake) camera.position.y += Math.sin(clock * 60) * shake * .25;
     camera.rotation.set(-pitch, -yaw, 0, 'YXZ');
@@ -132,11 +132,14 @@
 
   function drawRider(dt) {
     const y = world.ground(run.x, run.d), h = .6, dy = world.ground(run.x, run.d + h) - world.ground(run.x, run.d - h), dx = world.ground(run.x + h, run.d) - world.ground(run.x - h, run.d);
-    lean += ((run.down ? 0 : run.heading - run.travel * .35) - lean) * Math.min(1, dt * 8);
+    const rate = dt ? (run.heading - lastHeading) / dt : 0; lastHeading = run.heading;
+    // Inclina para dentro conforme a força da curva; na troca de lado o corpo passa pelo centro e sobe
+    const force = run.down ? 0 : input.steer * (.35 + Math.min(.5, run.speed / 60)) + K.clamp(rate, -2, 2) * .1 + (run.heading - course.bend(run.d)) * .25;
+    lean += (force - lean) * (1 - Math.exp(-dt * 7));
     const r = rider.root; r.position.set(run.x, y + run.air, -run.d);
     r.rotation.order = 'ZXY'; r.rotation.set(Math.atan2(dy, 2 * h) * (run.air > .3 ? .4 : 1), -run.heading, Math.atan2(dx, 2 * h) * .6);
-    const t = K.clamp(lean * 1.25, -1, 1);
-    rider.update({ turn: t, crouch: run.tuck ? 1 : .3 + Math.abs(t) * .3, brake: run.brake ? 1 : 0, air: run.air > .25 && !run.down ? 1 : 0 }, dt, clock);
+    const t = K.clamp(lean, -1, 1);
+    rider.update({ turn: t, crouch: (run.tuck ? .9 : .25 + Math.abs(t) * .5) + Math.sin(clock * 13) * Math.min(.06, run.speed * .0014), brake: run.brake ? 1 : 0, air: run.air > .25 && !run.down ? 1 : 0 }, dt, clock);
     if (run.down > 0) { spin += dt; const e = Math.min(1, spin / .5); rider.body.rotation.x = -1.35 * e; rider.body.rotation.y = e * 2.2; rider.body.position.y = .12 * e; }
     else { rider.body.rotation.x = rider.body.rotation.y = 0; rider.body.position.y = 0; }
     r.visible = !(run.safe > 0 && !run.down && Math.floor(clock * 12) % 2);
@@ -146,8 +149,8 @@
     else for (const k of [-1, 1]) world.track(k, run.x + k * .15 * scale * c, run.d - k * .15 * scale * s, .06, ground);
     // Neve voando: rastro de pó na velocidade e leque para fora da curva quando a borda corta a neve
     if (ground) {
-      const slip = Math.abs(run.heading - run.travel) + Math.abs(run.heading) * .4 + (run.brake ? 1 : 0), out = -Math.sign(run.heading || 1), v = run.speed;
-      const fx = Math.sin(run.travel) * v, fz = -Math.cos(run.travel) * v, count = (v * .9 + slip * v * 9) * dt; let n = Math.floor(count + Math.random());
+      const slip = Math.abs(run.heading - run.travel) + Math.abs(t) * .5 + (run.brake ? 1 : 0), out = -Math.sign(t || 1), v = run.speed;
+      const fx = Math.sin(run.travel) * v, fz = -Math.cos(run.travel) * v, count = (v * .8 + slip * v * 6) * dt; let n = Math.floor(count + Math.random());
       const hard = Math.min(1, slip * 1.4);
       while (n-- > 0) {
         const along = (Math.random() - .35) * 1.1 * scale, foot = pick.gear === 'snowboard' ? 0 : (Math.random() < .5 ? -1 : 1) * .15 * scale, both = run.brake ? (Math.random() < .5 ? -1 : 1) : out;
@@ -165,7 +168,8 @@
     }
     if (state === 'run' || state === 'end') {
       const side = [...touches.values()].reduce((a, b) => a + b, 0);
-      input.steer = K.clamp((keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + side, -1, 1); input.brake = keys.has('down');
+      const want = K.clamp((keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + side, -1, 1);
+      input.steer += (want - input.steer) * (1 - Math.exp(-dt * (want ? 9 : 16))); // toque curto corrige pouco, segurar vira de verdade input.brake = keys.has('down');
       acc += dt;
       while (acc >= 1 / 120) { handle(K.step(course, run, input, 1 / 120)); input.jump = false; acc -= 1 / 120; }
       if (run.d > 90) $('hint').style.opacity = 0;
@@ -236,6 +240,9 @@
   view.addEventListener('pointerdown', e => { touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); try { view.setPointerCapture(e.pointerId); } catch {} });
   view.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => touches.delete(e.pointerId));
+  // Garante que nenhum dedo fique "preso" virando o personagem
+  for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { if (!e.touches.length) { touches.clear(); keys.delete('down'); } });
+  addEventListener('blur', () => touches.clear());
   addEventListener('contextmenu', e => { if (state !== 'map') e.preventDefault(); });
   $('touchJump').addEventListener('pointerdown', e => { e.preventDefault(); if (state === 'run') input.jump = true; });
   $('touchBrake').addEventListener('pointerdown', e => { e.preventDefault(); keys.add('down'); });

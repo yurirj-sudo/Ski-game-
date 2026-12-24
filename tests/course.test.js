@@ -28,6 +28,15 @@ for (const place of SKI.places) for (const who of Object.keys(SKI.characters)) f
     assert.equal(SKI.medal(place, SKI.total(s)), 'ouro');
   });
 
+test('sem tocar em nada, o esquiador acompanha a pista', () => {
+  for (const place of SKI.places) {
+    const c = SKI.makeCourse(place), s = SKI.newRun(c, 'adulto'); c.near = () => []; s.skiers = [];
+    let off = 0;
+    while (!s.finished) { SKI.step(c, s, {}, 1 / 120); off = Math.max(off, Math.abs(s.x - c.center(s.d))); }
+    assert.ok(off < c.halfWidth * 0.8, `${place.id}: saiu ${off.toFixed(1)} m do meio`);
+  }
+});
+
 test('a linha entre as bandeiras nunca tem obstáculo', () => {
   for (const place of SKI.places) {
     const c = SKI.makeCourse(place);

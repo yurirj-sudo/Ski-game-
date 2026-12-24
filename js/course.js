@@ -38,6 +38,7 @@
       const bank = side * side * 0.011 / (1 + side * 0.02) * (cliff ? 0 : 1) - cliff * side * smooth(0, 14, side) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
       return -place.slope * (run + wave(run)) + rolls + bank;
     };
+    const bend = d => Math.atan((center(d + 3) - center(d - 3)) / 6); // direção da pista no ponto d
     const grade = d => (height(center(d), d - 2) - height(center(d), d + 2)) / 4; // declive no ponto d
     let steepest = 0;
     for (let d = 0; d < L; d += 5) steepest = Math.max(steepest, grade(d));
@@ -76,7 +77,7 @@
         const k = KINDS[kind];
         if (Math.abs(x - line(d)) < 3.4 + k.r) continue;
         if (gates.some(g => Math.abs(g.d - d) < 9 && Math.abs(g.x - x) < g.half + 3)) continue;
-        if (ramps.some(r => d > r.d - 10 && d < r.d + 32 && Math.abs(r.x - x) < 5)) continue;
+        if (ramps.some(r => d > r.d - 10 && d < r.d + 58 && Math.abs(r.x - x) < 5)) continue;
         if (obstacles.some(o => Math.hypot(o.d - d, o.x - x) < 5)) continue;
         obstacles.push({ kind, x, d, ...k, size: 0.85 + rnd() * 0.35, turn: rnd() * 6.28 });
         made++;
@@ -99,7 +100,7 @@
 
     const skiers = [];
     for (let i = 0; i < place.skiers; i++)
-      skiers.push({ d0: 190 + i * (L - 420) / Math.max(1, place.skiers - 1), phase: rnd() * 6, speed: 7.5 + rnd() * 2 });
+      skiers.push({ d0: 190 + i * (L - 420) / Math.max(1, place.skiers - 1), phase: rnd() * 6, speed: place.topSpeed * (0.42 + rnd() * 0.12) });
 
     const buckets = new Map();
     for (const o of [...obstacles, ...scenery]) {
@@ -110,7 +111,7 @@
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, halfWidth: W, center, height, grade, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
+    return { place, length: L, halfWidth: W, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
   }
 
   function rampLift(course, x, d) {
@@ -127,13 +128,14 @@
     return {
       characterId, gearId,
       body: { radius: c.radius, turn: c.turn * g.turn, topSpeed: c.topSpeed * g.topSpeed, jump: c.jump * g.jump, grip: course.place.grip * g.grip, powder: g.powder },
-      x: 0, d: 0, speed: 0, heading: 0, travel: 0,
+      x: 0, d: 0, speed: 5, heading: 0, travel: 0,
       air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false,
       time: 0, down: 0, safe: 0, nextGate: 0, passed: 0, missed: 0, jumps: 0, crashes: 0, finished: false,
       skiers: course.skiers.map(s => ({ ...s, d: s.d0, x: course.center(s.d0), t: 0, heading: 0 })),
     };
   }
 
+  const rampPop = v => 2.6 + Math.min(v, 36) * 0.12;
   const total = s => Math.max(0, s.time + s.missed * GATE_PENALTY - s.jumps * JUMP_BONUS);
 
   // Avança a descida em dt segundos. input: { steer: -1..1, brake, jump }. Devolve os eventos do passo.
@@ -143,7 +145,7 @@
     s.safe = Math.max(0, s.safe - dt);
 
     for (const k of s.skiers) {
-      if (k.d - s.d < 150 && k.d < course.length + 25) { k.d += k.speed * dt; k.t += dt; }
+      if (k.d - s.d < 170 && k.d < course.length + 25) { k.d += k.speed * dt; k.t += dt; }
       const x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.halfWidth * 0.55;
       k.heading += (clamp((x - k.x) / dt / k.speed, -0.8, 0.8) - k.heading) * Math.min(1, dt * 5);
       k.x = x;
@@ -151,27 +153,32 @@
 
     if (s.down > 0) {
       s.down -= dt; s.air = Math.max(0, s.air - 5 * dt);
-      if (s.down <= 0) { s.down = 0; s.speed = 5; s.heading = s.travel = 0; s.safe = 1.8; events.push({ type: 'up' }); }
+      if (s.down <= 0) { s.down = 0; s.speed = 9; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
       return events;
     }
 
     const flying = s.air > 0 && !s.onRamp;
-    const steer = s.finished ? 0 : clamp(input.steer || 0, -1, 1);
+    const push = clamp(input.steer || 0, -1, 1), steer = s.finished || Math.abs(push) < 0.04 ? 0 : push;
+    const bend = course.bend(s.d + s.speed * 0.32); // sem comando, os esquis acompanham a pista em vez de seguir reto para fora dela
     s.brake = s.finished ? s.d > course.length + 12 : !!input.brake;
     s.straight = steer || s.brake ? 0 : s.straight + dt;
     s.tuck = s.straight > 0.35 && s.speed > 8;
 
     if (steer) s.heading += steer * c.turn * (flying ? 0.45 : 1) * dt;
-    else s.heading *= Math.exp(-2.6 * dt);
-    s.heading = clamp(s.heading, -1.1, 1.1);
+    else {
+      // ...e, na beirada, voltam de leve para dentro
+      const off = (s.x - course.center(s.d)) / course.halfWidth, inward = Math.sign(off) * smooth(0.55, 1.1, Math.abs(off)) * 0.12;
+      s.heading += (bend - inward - s.heading) * (1 - Math.exp(-5 * dt));
+    }
+    s.heading = clamp(s.heading, bend - 1, bend + 1);
     if (!flying) s.travel += (s.heading - s.travel) * (1 - Math.exp(-c.grip * dt));
 
     const side = Math.abs(s.x - course.center(s.d)) - course.halfWidth;
     if (!flying) {
-      const pull = 2.2 + 5.2 * p.slope, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
-      const local = clamp(course.grade(s.d) / p.slope, 0.45, 1.6); // no paredão acelera, no patamar perde
+      const pull = 6 + 7 * p.slope, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
+      const local = clamp(course.grade(s.d) / p.slope, 0.65, 1.45); // no paredão acelera, no patamar perde
       let a = pull * local * Math.cos(s.travel) - pull * (s.speed / top) ** 2;
-      a -= Math.abs(Math.sin(s.travel)) * s.speed * 0.16;
+      a -= Math.abs(Math.sin(s.travel - bend)) * s.speed * 0.1;
       if (s.brake) a -= p.ice ? 9 : 13;
       if (side > 0) a -= s.speed * 0.42 * c.powder;
       s.speed = Math.max(s.finished && s.d > course.length + 12 ? 0 : 2.5, s.speed + a * dt);
@@ -185,9 +192,9 @@
     // Salto: "air" é a altura em relação à neve
     const lift = rampLift(course, s.x, s.d);
     if (!flying && lift > 0 && lift >= s.air - 0.25) { s.onRamp = true; s.air = lift; s.vy = 0; }
-    else if (s.onRamp) { s.onRamp = false; s.fromRamp = true; s.vy = 2.4 + s.speed * 0.2; s.airTime = 0; events.push({ type: 'takeoff', ramp: true }); }
+    else if (s.onRamp) { s.onRamp = false; s.fromRamp = true; s.vy = rampPop(s.speed); s.airTime = 0; events.push({ type: 'takeoff', ramp: true }); }
     if (input.jump && !flying && !s.finished) {
-      s.vy = c.jump + (s.onRamp ? s.speed * 0.2 : 0); s.fromRamp = s.onRamp; s.onRamp = false;
+      s.vy = c.jump + (s.onRamp ? rampPop(s.speed) * 0.5 : 0); s.fromRamp = s.onRamp; s.onRamp = false;
       s.air += 0.01; s.airTime = 0; events.push({ type: 'takeoff', ramp: s.fromRamp });
     }
     if (!s.onRamp && (s.air > 0 || s.vy > 0)) {
