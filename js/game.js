@@ -259,11 +259,11 @@
       story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
       home = K.makeVisit({ world, house: K.houses.minha(world), who: pick.who, hurt }, {
-        toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
-        onLeg: l => { $('leg').hidden = !l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
+        running: () => pick.pace === 'correr', toast, leave: leaveHome, shop: () => openPhone('loja'), game: playAt, talk: id => toast(K.friends[id].name), snacks: () => toast('Já já'), onNight: v => { $('night').style.opacity = v * .78; },
+        onLeg: l => { $('leg').hidden = !l; $('pace').hidden = !!l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
-      $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação'; $('homeHint').style.opacity = 1; walked = 0;
+      $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
       const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
     }, 430);
   }
@@ -275,6 +275,9 @@
   }
   $('goHome').onclick = () => { if (state === 'map') goHome(); };
   $('legSkip').onclick = () => home?.heal();
+  // Andar ou correr dentro de casa: a escolha fica guardada
+  const setPace = v => { pick.pace = v === 'correr' ? v : 'andar'; for (const b of $('pace').children) b.setAttribute('aria-pressed', b.dataset.v === pick.pace); store.set('escolhas', pick); };
+  $('pace').onclick = e => { const b = e.target.closest('button'); if (b) setPace(b.dataset.v); }; setPace(pick.pace);
   const roomList = on => { $('rooms').hidden = !on; $('goTo').setAttribute('aria-expanded', on); };
   $('goTo').onclick = () => {
     if (!$('rooms').hidden) return roomList(false);
@@ -434,6 +437,7 @@
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'pause') action(); else pause(); return; }
     if (state === 'home' && (e.code === 'KeyE' || e.code === 'Enter')) { if (!e.repeat) $('acts').firstElementChild?.click(); e.preventDefault(); return; }
     if (!['run', 'count', 'home'].includes(state)) return;
+    if (state === 'home' && e.code === 'KeyR' && !e.repeat) { setPace(pick.pace === 'correr' ? 'andar' : 'correr'); return; }
     if (names[e.code]) { keys.add(names[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { if (!e.repeat && state === 'run') input.jump = true; e.preventDefault(); }
     if (e.code === 'KeyX') { if (!e.repeat && state === 'run') input.trick = true; e.preventDefault(); }

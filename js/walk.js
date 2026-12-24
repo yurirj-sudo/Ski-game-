@@ -118,7 +118,7 @@
       },
       // stick: {x, y} de -1 a 1, y para a frente
       step(dt, stick, cam, snap) {
-        clock += dt; const pushed = Math.min(1, Math.hypot(stick.x, stick.y)), stroll = hero.LEG * hero.root.scale.x * 1.5, top = leg.hurt ? Math.min(1, stroll) : stroll;
+        clock += dt; const pushed = Math.min(1, Math.hypot(stick.x, stick.y)), leg0 = hero.LEG * hero.root.scale.x, top = leg.hurt ? Math.min(1, leg0 * 1.5) : leg0 * (hooks.running?.() ? 3.5 : 1.95); // andar fica sempre abaixo do ponto em que o passo vira corrida
         if (rest) {
           rest.t += dt; if (pushed > .5 && rest.t > .6) riseUp();
           else if (leg.hurt) { const before = Math.floor(leg.week); leg.week = Math.min(WEEKS, leg.week + dt / 1.9); night(.5 - .5 * Math.cos(leg.week * TAU)); if (Math.floor(leg.week) !== before) hooks.onLeg(leg); if (leg.week >= WEEKS) { night(0); const r = rest; heal(); ctx.settle(r); } }
@@ -135,7 +135,7 @@
             else { const dx = path[0].x - p.x, dz = path[0].z - p.z, d = Math.hypot(dx, dz), left = d + (path.length > 1 ? 1 : 0), v = top * Math.min(1, .35 + left * .9); wx = dx / d * v; wz = dz / d * v; if (clock - looked > 1.2) yaw += near(Math.atan2(-dx, -dz) - yaw) * (1 - Math.exp(-dt * 1.8)); }
           }
           const e = 1 - Math.exp(-dt * (wx || wz ? 5 : 9)), ox = p.x, oz = p.z; vel.x += (wx - vel.x) * e; vel.z += (wz - vel.z) * e; const speed = Math.hypot(vel.x, vel.z);
-          if (speed > .02) { p.x += vel.x * dt; p.z += vel.z * dt; push(); const real = Math.hypot(p.x - ox, p.z - oz) / dt; if (real > .25) face += near(Math.atan2(-vel.x, -vel.z) - face) * (1 - Math.exp(-dt * (leg.hurt ? 5 : 7))); if (path && real < speed * .25 && (stuck += dt) > .8) stop(); }
+          if (speed > .02) { p.x += vel.x * dt; p.z += vel.z * dt; push(); const real = Math.hypot(p.x - ox, p.z - oz) / dt; if (real > .25) face += near(Math.atan2(-vel.x, -vel.z) - face) * (1 - Math.exp(-dt * (leg.hurt ? 5 : speed > 2.2 ? 10 : 7))); if (path && real < speed * .25 && (stuck += dt) > .8) stop(); }
           p.y += (floorAt(p.x, p.z, l) - p.y) * (snap ? 1 : 1 - Math.exp(-dt * 16)); hero.root.position.copy(p); hero.root.rotation.set(0, face, 0);
           stand(hero, clock, leg.hurt ? { arms: 'muletas', cast: true, nod: .05 } : {});
           if (load) { const S = hero.S; if (gear === 'snowboard') { hang(S, 1, 1, .07 * u(), -.46 * u(), -.02 * u()); S.elbow[1].set(1, 0, .6); load.position.set(.31 * u(), .98 * u(), 0); load.rotation.set(0, Math.PI / 2, 1.5, 'YXZ'); } else { hang(S, 1, 1, 0, -.06 * u(), -.3 * u()); S.elbow[1].set(.7, -1, .1); load.position.set(.15 * u(), 1.53 * u(), .02 * u()); load.rotation.set(1.86, 0, 0); } hero.solve(S); }

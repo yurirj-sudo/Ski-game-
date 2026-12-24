@@ -152,11 +152,15 @@ h2{font:700 21px/1.1 var(--head)}
 #rooms{position:absolute;left:16px;top:70px;display:grid;grid-template-columns:1fr 1fr;width:min(340px,calc(100vw - 104px));gap:4px;padding:8px;background:#fff;border-radius:12px;pointer-events:auto;max-height:72vh;overflow:auto;z-index:2;box-shadow:0 4px 18px rgba(10,20,45,.35)}
 #rooms[hidden]{display:none}
 #rooms button{border:0;background:#eef3f9;color:var(--ink);border-radius:8px;font:700 20px/1.1 var(--head);padding:12px 16px;text-align:left;min-height:46px}
+#pace{position:absolute;left:18px;bottom:20px;display:flex;pointer-events:auto;background:#fff;border-radius:25px;padding:3px;box-shadow:0 2px 10px rgba(10,20,45,.35)}
+.is-touch #pace{bottom:max(172px,calc(env(safe-area-inset-bottom) + 158px))}
+#pace button{min-height:44px;min-width:70px;padding:0 12px;border:0;border-radius:22px;background:none;color:var(--ink);font:700 20px/1 var(--head)}
+#pace [aria-pressed=true]{background:var(--ink);color:#fff}
 #stick span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:700 17px/1 var(--head);pointer-events:none}
 #homeHint{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;margin:0;width:min(330px,86vw);text-align:center;font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(10,20,45,.85);transition:opacity .5s}
 [data-screen=home] #phoneBtn,.is-touch[data-screen=home] #phoneBtn{bottom:auto;top:72px;right:14px}
 
-.is-touch #homeHint{bottom:182px}
+.is-touch #homeHint{bottom:236px}
 
 @media(orientation:portrait){#leg{top:66px}}
 
