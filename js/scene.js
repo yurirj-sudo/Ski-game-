@@ -210,21 +210,21 @@
   }
 
   function terrain(course, sunDir) {
-    const group = new T.Group(), W = course.halfWidth, STEP = 3.5;
-    const inner = Array.from({ length: 15 }, (_, i) => -W + i * W / 7);
-    const outer = [0, 2, 4.5, 7.5, 11, 15, 20, 27, 36, 48, 64, 85].map(o => o + W);
-    const strips = [[inner, true], [outer, false], [outer.map(o => -o).reverse(), false]];
+    const group = new T.Group(), STEP = 3.5;
+    const inner = Array.from({ length: 15 }, (_, i) => i / 7 - 1); // fração da largura
+    const outer = [0, 2, 4.5, 7.5, 11, 15, 20, 27, 36, 48, 64, 85];
+    const strips = [[inner, true, 0], [outer, false, 1], [outer.map(o => -o).reverse(), false, -1]];
     const normal = V(0, 1, 0);
-    for (const [cols, groomed] of strips) {
+    for (const [cols, groomed, sign] of strips) {
       const m = snowMaterial(groomed, course.place.ice, sunDir);
       for (let start = -70; start < course.length + 190; start += STEP * 20) {
         const pos = [], nor = [], uv = [], idx = [];
         for (let r = 0; r <= 20; r++) {
-          const d = start + r * STEP, c = course.center(d);
+          const d = start + r * STEP, c = course.center(d), w = course.width(d);
           for (const o of cols) {
-            const x = c + o, y = course.height(x, d);
+            const off = groomed ? o * w : o + sign * w, x = c + off, y = course.height(x, d);
             normal.set(-(course.height(x + .5, d) - course.height(x - .5, d)), 1, course.height(x, d + .5) - course.height(x, d - .5)).normalize();
-            pos.push(x, y, -d); nor.push(normal.x, normal.y, normal.z); uv.push(o / 5, d / 9);
+            pos.push(x, y, -d); nor.push(normal.x, normal.y, normal.z); uv.push(off / 5, d / 9);
           }
         }
         for (let r = 0; r < 20; r++) for (let i = 0; i < cols.length - 1; i++) {
@@ -253,10 +253,7 @@
 
   // ---------- personagem ----------
   const lathe = (pts, seg = 16) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg);
-  // Perna e braço com dobras de tecido; altura 1, esticados entre duas juntas
-  const limbGeo = lathe([[0, -.5], [.8, -.49], [.95, -.42], [.9, -.3], [.99, -.22], [.95, -.08], [1.04, .04], [1, .18], [1.1, .3], [1.05, .43], [.85, .5], [0, .53]], 12);
-  const stickGeo = new T.CylinderGeometry(1, 1, 1, 7), UP = V(0, 1, 0), tmp = V();
-  function limb(r, material, geo = limbGeo) { const m = new T.Mesh(geo, material); m.castShadow = true; m.userData.r = r; return m; }
+  const UP = V(0, 1, 0), tmp = V();
   // Esqui ou prancha: cintura fina, bico redondo e levantado (o bico fica em -z)
   function plank(len, end, waist, tail) {
     const g = new T.BoxGeometry(2, .016, len, 2, 1, 40), p = g.attributes.position;
@@ -267,18 +264,6 @@
     }
     g.computeVertexNormals(); return g;
   }
-  const fabric = (() => { // rugas de tecido
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128), n = valueNoise(2), h = (x, y) => n(x * .09, y * .045) * .7 + n(x * .22, y * .16) * .3;
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const i = (y * 128 + x) * 4; im.data[i] = 128 + (h(x, y) - h(x + 1, y)) * 700; im.data[i + 1] = 128 + (h(x, y) - h(x, y + 1)) * 700; im.data[i + 2] = 240; im.data[i + 3] = 255; }
-    g.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.repeat.set(2, 1); return t;
-  })();
-  const LIE = new T.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2);
-  function between(m, a, b) {
-    tmp.subVectors(b, a); const len = tmp.length(), r = m.userData.r;
-    m.position.addVectors(a, b).multiplyScalar(.5); m.scale.set(r, len + (m.geometry === limbGeo ? r * .7 : 0), r);
-    m.quaternion.setFromUnitVectors(UP, tmp.divideScalar(len || 1));
-  }
-
   const outfits = {
     crianca: { jacket: '#f0a800', yoke: '#1f3f86', pants: '#1f3f86', helmet: '#c81e2c', skis: '#0f86b8' },
     adulto: { jacket: '#b51a26', yoke: '#1b1f29', pants: '#3d4b63', helmet: '#e9ecf0', skis: '#d8dce2' },
@@ -286,100 +271,166 @@
     outro2: { jacket: '#176a80', yoke: '#0f3946', pants: '#22262f', helmet: '#d06a1c', skis: '#b3202c' },
   };
 
-  // Desenhado com 1,75 m e reduzido para a criança, que tem a cabeça maior em proporção. Olha para -z.
-  function makeRider(characterId, gearId, env = null, outfit = outfits[characterId]) {
-    const kid = characterId === 'crianca', board = gearId === 'snowboard';
-    const root = new T.Group(), body = new T.Group();
-    root.add(body); root.scale.setScalar(SKI.characters[characterId].height / 1.75);
-    const cloth = color => new T.MeshStandardMaterial({ color, roughness: .86, normalMap: fabric, normalScale: new T.Vector2(.55, .55), envMap: env, envMapIntensity: .35 });
+  // ---------- corpo humano com ossos (js/rider-data.js, gerado por tools/build_rider.py) ----------
+  const bodies = {};
+  function loadBody(id) {
+    if (bodies[id]) return bodies[id];
+    const src = SKI.bodies[id], raw = Uint8Array.from(atob(src.data), c => c.charCodeAt(0)).buffer, n = src.count, p = new Float32Array(n * 3), q = new Uint16Array(raw, 0, n * 3);
+    for (let i = 0; i < n * 3; i++) p[i] = src.lo[i % 3] + q[i] / 65535 * (src.hi[i % 3] - src.lo[i % 3]);
+    let at = n * 6; const take = (Type, len) => { const a = new Type(raw.slice(at, at + len * Type.BYTES_PER_ELEMENT)); at += len * Type.BYTES_PER_ELEMENT; return a; };
+    const index = take(Uint16Array, src.index), nor = take(Int8Array, n * 3), tone = take(Uint8Array, n * 2), si = take(Uint8Array, n * 4), sw = take(Uint8Array, n * 4), g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3, true)); g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4, true)); g.setIndex(new T.BufferAttribute(index, 1));
+    src.parts.forEach(([, a, len], i) => g.addGroup(a, len, i));
+    const J = Object.fromEntries(Object.entries(src.joints).map(([k, v]) => [k, V(...v)]));
+    return bodies[id] = { g, J, tone, index, parts: src.parts, H: src.height, floor: src.floor, head: src.head, u: src.height / 1.75 };
+  }
+  const Qa = new T.Quaternion(), Qb = new T.Quaternion(), Ma = new T.Matrix4(), va = V(), vb = V(), vc = V();
+  function basis(dir, pole, out) { va.copy(dir).normalize(); vb.copy(pole).addScaledVector(va, -pole.dot(va)).normalize(); vc.crossVectors(va, vb); return out.setFromRotationMatrix(Ma.makeBasis(vb, vc, va)); }
+  // Tecido amassado e costuras; o ruído fica preso ao corpo porque usa a posição de repouso
+  const cloth = (env, seams) => patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: .82, envMap: env, envMapIntensity: .35 }), {}, 'vW=position;vN=normal;', {
+    color_fragment: seams ? `float zip=smoothstep(.0065,.004,abs(vW.x))*step(vN.z,-.3);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03),zip*.85);
+      float side=smoothstep(.004,.0015,abs(abs(vW.x)-.105))*step(.35,abs(vN.z))*.35;diffuseColor.rgb*=1.-side;` : '',
+    normal_fragment_maps: 'vec3 cr=vec3(texture2D(noise,vW.xy*2.3).g,texture2D(noise,vW.zy*2.3+.3).g,texture2D(noise,vW.xz*2.3+.6).g)-.5;vec3 fi=vec3(texture2D(noise,vW.xy*11.).b,texture2D(noise,vW.zy*11.+.3).b,texture2D(noise,vW.xz*11.+.6).b)-.5;normal=normalize(normal+cr*.75+fi*.16);',
+  });
+
+  // Olha para -z. kind: adulto ou crianca; gear: esqui, snowboard ou null (a pé). lite: menos detalhe, para figurantes
+  function makeRider(kind, gear, env = null, outfit = outfits[kind], { lite = false, helmet = true, pack = true } = {}) {
+    const kid = kind === 'crianca', board = gear === 'snowboard', B = loadBody(lite ? 'adultoLeve' : kind), { J, u } = B;
+    const root = new T.Group(), body = new T.Group(); root.add(body);
+    root.scale.setScalar(SKI.characters[kind].height / B.H);
     const hard = (color, roughness = .3, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness, envMap: env, envMapIntensity: .9 });
-    const jacket = cloth(outfit.jacket), yoke = cloth(outfit.yoke), pants = cloth(outfit.pants), glove = cloth('#15181f'), boot = hard('#1c1f27', .45), skin = new T.MeshStandardMaterial({ color: '#b97f5c', roughness: .6 });
+    const soft = color => new T.MeshStandardMaterial({ color, roughness: .85, envMap: env, envMapIntensity: .3 });
+    const boot = hard(outfit.boots || '#1c1f27', .45), dark = soft('#15181f');
     const mesh = (g, m, x = 0, y = 0, z = 0, parent = body) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
 
-    const planks = [];
+    // Pele, cabelo e roupa como cor por vértice, já com a sombra das dobras
+    const geo = new T.BufferGeometry(); for (const k in B.g.attributes) geo.setAttribute(k, B.g.attributes[k]); geo.setIndex(B.g.index); geo.groups = B.g.groups;
+    const col = new Float32Array(B.tone.length / 2 * 3), P = B.g.attributes.position, c1 = new T.Color(), c2 = new T.Color();
+    const skin = new T.Color(outfit.skin || '#c08a68'), hair = new T.Color(outfit.hair || '#2e1f16'), chin = B.head[0][1], tall = B.head[1][1] - chin, nose = B.head[0][2], backZ = B.head[1][2];
+    B.parts.forEach(([name, start, len]) => {
+      for (let q = start; q < start + len; q++) {
+        const i = B.index[q], shade = B.tone[i * 2] / 255, yoke = B.tone[i * 2 + 1] / 255;
+        if (name === 'skin') {
+          const y = (P.getY(i) - chin) / tall, z = (P.getZ(i) - nose) / (backZ - nose); c1.copy(skin).multiplyScalar(.8 + shade * .22);
+          if (y > .17 && y < .27 && z < .22 && Math.abs(P.getX(i)) < .026 * u) c1.lerp(c2.set('#a4544c'), .55);
+          c1.lerp(hair, SKI.smooth(.5, .6, z - (y < .32 ? .5 : 0)) * SKI.smooth(.05, .2, y));
+        } else c1.set(name === 'jacket' ? outfit.jacket : name === 'pants' ? outfit.pants : outfit.gloves || '#1a1d24').lerp(c2.set(outfit.yoke), name === 'jacket' ? yoke : 0).multiplyScalar(.45 + shade * .6);
+        col.set([c1.r, c1.g, c1.b], i * 3);
+      }
+    });
+    geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.userData.keep = true;
+    const names = SKI.bodies.bones, bones = names.map(() => new T.Bone()), bone = Object.fromEntries(names.map((n, i) => [n, bones[i]])); body.add(...bones);
+    const shell = cloth(env, true), plain = cloth(env, false), face = new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 });
+    const figure = new T.SkinnedMesh(geo, [shell, plain, plain, face]); figure.castShadow = true; figure.frustumCulled = false; body.add(figure);
+    figure.bind(new T.Skeleton(bones, names.map(n => new T.Matrix4().makeTranslation(-J[n].x, -J[n].y, -J[n].z))), new T.Matrix4());
+
+    // Prancha ou esquis
+    const planks = [], k = u;
     if (board) {
-      const g = new T.Group(); body.add(g);
-      mesh(plank(1.52, .148, .125, true), hard('#2b2350', .22), 0, .022, 0, g);
-      mesh(plank(1.1, .07, .05, true), hard('#d9742b', .3), 0, .027, 0, g);
-      for (const s of [-1, 1]) { mesh(box(.27, .03, .12), boot, 0, .045, s * .27, g); const back = mesh(box(.02, .17, .11), boot, -.12, .13, s * .27, g); back.rotation.z = .2; }
+      const g = new T.Group(); body.add(g); g.scale.setScalar(k);
+      mesh(plank(1.52, .148, .125, true), hard('#2b2350', .22), 0, .022, 0, g); mesh(plank(1.1, .07, .05, true), hard('#d9742b', .3), 0, .027, 0, g);
+      for (const s of [-1, 1]) { mesh(box(.27, .03, .12), boot, 0, .045, s * .27, g); mesh(box(.02, .17, .11), boot, -.12, .13, s * .27, g).rotation.z = .2; }
       planks.push(g);
-    } else for (const s of [-1, 1]) {
-      const g = new T.Group(); g.position.x = s * .13; body.add(g);
-      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g);
-      mesh(box(.034, .006, .95), hard('#20242e', .3), 0, .031, -.18, g);
+    } else if (gear) for (const s of [-1, 1]) {
+      const g = new T.Group(); body.add(g); g.scale.setScalar(k);
+      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g); mesh(box(.034, .006, .95), hard('#20242e', .3), 0, .031, -.18, g);
       mesh(box(.06, .035, .08), boot, 0, .045, -.17, g); mesh(box(.06, .045, .09), boot, 0, .05, .16, g);
       planks.push(g);
     }
+    const lift = gear ? .05 : 0; // altura extra da fixação
+    const boots = [-1, 1].map(() => {
+      const g = new T.Group(); g.scale.setScalar(k); body.add(g);
+      const sole = mesh(new T.CapsuleGeometry(.05, .19, 5, 12), boot, 0, -.035, -.045, g); sole.rotation.x = Math.PI / 2; sole.scale.set(1, 1, .95); mesh(box(.085, .03, .28), dark, 0, -.08, -.045, g);
+      const cuff = mesh(lathe([[.05, -.05], [.058, 0], [.062, .08], [.07, .16], [.066, .19], [.05, .19]], 14), boot, 0, 0, 0, g);
+      for (const y of [.03, .1]) mesh(box(.085, .014, .02), hard('#aeb4bd', .3, .8), 0, y, -.052 - y * .05, cuff);
+      return { g, cuff };
+    });
 
-    const upper = new T.Group(); body.add(upper); // tronco, girado de lado no snowboard
-    const oval = (o, x = 1.12, z = .76) => { o.scale.set(x, 1, z); return o; };
-    oval(mesh(lathe([[.17, -.13], [.192, -.12], [.2, -.05], [.188, .02], [.194, .1], [.18, .17], [.196, .25], [.202, .33], [.186, .42], [.13, .5], [.075, .54]], 22), jacket, 0, 0, 0, upper));
-    oval(mesh(lathe([[.2, .325], [.207, .35], [.192, .43], [.134, .51], [.08, .55]], 22), yoke, 0, 0, 0, upper));
-    oval(mesh(lathe([[.196, -.125], [.2, -.115], [.196, -.1]], 22), glove, 0, 0, 0, upper));
-    mesh(lathe([[.085, .5], [.088, .56], [.08, .62]], 14), yoke, 0, 0, 0, upper); // gola
-    const hood = mesh(new T.SphereGeometry(.12, 14, 10), jacket, 0, .5, .09, upper); hood.scale.set(1.05, .6, .7);
-    if (!kid) {
-      const cover = cloth('#394150'), pack = mesh(new T.CapsuleGeometry(.125, .15, 8, 18), cover, 0, .26, .165, upper); pack.scale.set(1.08, 1.02, .7);
-      const lid = mesh(new T.SphereGeometry(.125, 16, 8, 0, 6.3, 0, 1.6), glove, 0, .375, .165, upper); lid.scale.set(1.12, .72, .78);
-      for (const x of [-.055, .055]) mesh(box(.018, .24, .01), glove, x, .25, .253, upper);
-      for (const s of [-1, 1]) { const strap = mesh(new T.TorusGeometry(.13, .017, 6, 14, 3.3), glove, s * .105, .33, .02, upper); strap.rotation.set(0, Math.PI / 2, -.1); strap.scale.set(1.2, 1.15, 1); }
+    // Capacete e óculos encaixados na cabeça de verdade
+    const head = new T.Group(); body.add(head);
+    if (helmet) {
+      const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .56 - J.head.y, (nose + backZ) / 2 + .008 * u - J.head.z); const hs = (B.head[1][0] - B.head[0][0]) / .1766 * .88; g.scale.setScalar(hs);
+      const FRONT = Math.PI * 1.5, sh = hard(outfit.helmet, .28), dome = (geo2, m, sy = 1.0) => mesh(geo2, m, 0, .01, .004, g).scale.set(.93, sy, 1.1);
+      dome(new T.SphereGeometry(.137, 28, 16, 0, 6.3, 0, 1.4), sh); dome(new T.SphereGeometry(.137, 28, 10, FRONT + 1.2, 3.88, 1.38, .72), sh);
+      for (const x of [-.045, 0, .045]) mesh(box(.012, .01, .07), dark, x, .138 - Math.abs(x) * .3, .03, g).rotation.x = .22;
+      mesh(new T.SphereGeometry(.13, 22, 8, FRONT - 1.1, 2.2, 1.3, .5), dark, 0, .012, -.012, g).scale.set(.93, 1, 1.05);
+      mesh(new T.SphereGeometry(.1345, 22, 8, FRONT - .96, 1.92, 1.35, .4), hard(outfit.lens || (kid ? '#d67a1a' : '#2b5fa8'), .06, .85), 0, .012, -.012, g).scale.set(.93, 1, 1.05);
+      const strap = mesh(new T.TorusGeometry(.139, .011, 6, 30), dark, 0, .026, .004, g); strap.rotation.x = Math.PI / 2; strap.scale.set(.95, 1.12, 1.4);
+    } else { // gorro
+      const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .6 - J.head.y, (nose + backZ) / 2 + .01 - J.head.z);
+      mesh(new T.SphereGeometry(.118, 22, 12, 0, 6.3, 0, 1.5), soft(outfit.helmet), 0, 0, 0, g).scale.set(.9, 1.1, 1.08); const cuff = mesh(new T.TorusGeometry(.112, .02, 8, 26), soft(outfit.helmet), 0, .012, 0, g); cuff.rotation.x = Math.PI / 2; cuff.scale.set(.9, 1.08, 1.5);
     }
-    const head = new T.Group(); head.position.y = .7; upper.add(head); head.scale.setScalar(kid ? 1.3 : 1);
-    const FRONT = Math.PI * 1.5, shell = hard(outfit.helmet, .28);
-    mesh(new T.SphereGeometry(.104, 18, 14), skin, 0, 0, -.012, head).scale.set(.92, 1.12, 1);
-    mesh(new T.SphereGeometry(.109, 18, 10, 0, 6.3, 1.85, .95), glove, 0, .004, -.012, head).scale.set(.95, 1.12, 1.02); // protetor de pescoço
-    mesh(new T.SphereGeometry(.137, 24, 14, 0, 6.3, 0, 1.42), shell, 0, .022, .012, head).scale.set(.95, 1.02, 1.1);
-    mesh(new T.SphereGeometry(.137, 24, 10, FRONT + 1.15, 3.98, 1.4, .72), shell, 0, .022, .012, head).scale.set(.95, 1.02, 1.1); // nuca e orelhas
-    for (const x of [-.045, 0, .045]) mesh(box(.014, .012, .075), glove, x, .148 - Math.abs(x) * .3, .035, head).rotation.x = .25; // entradas de ar
-    mesh(new T.SphereGeometry(.128, 20, 8, FRONT - 1.12, 2.24, 1.27, .56), glove, 0, .012, -.006, head);
-    mesh(new T.SphereGeometry(.133, 20, 8, FRONT - .98, 1.96, 1.33, .44), hard(kid ? '#d67a1a' : '#2b5fa8', .06, .85), 0, .012, -.006, head);
-    const strap = mesh(new T.TorusGeometry(.139, .012, 6, 28), glove, 0, .03, .01, head); strap.rotation.x = Math.PI / 2; strap.scale.set(.97, 1.1, 1.5);
+    const spine = new T.Group(); body.add(spine);
+    if (!kid && pack) {
+      const cover = soft('#394150'), top = J.neck.y - J.chest.y, bz = .155 - J.chest.z, main = mesh(new T.CapsuleGeometry(.125, .17, 8, 18), cover, 0, top * .42, bz, spine); main.scale.set(1.05, 1, .62);
+      mesh(new T.SphereGeometry(.125, 16, 8, 0, 6.3, 0, 1.6), dark, 0, top * .42 + .11, bz, spine).scale.set(1.09, .75, .7); for (const x of [-.055, .055]) mesh(box(.018, .25, .01), dark, x, top * .4, bz + .078, spine);
+    }
+    const poles = gear === 'esqui' ? [-1, 1].map(() => { const g = new T.Group(); body.add(g); const L = 1.12 * u; mesh(new T.CylinderGeometry(.0085, .007, L, 7), hard('#9aa3ad', .25, .8), 0, -L / 2 + .08, 0, g); mesh(new T.CylinderGeometry(.016, .014, .13, 8), dark, 0, .02, 0, g); const b = mesh(new T.TorusGeometry(.036, .008, 5, 14), dark, 0, -L + .14, 0, g); b.rotation.x = Math.PI / 2; return g; }) : null;
 
-    const makeBoot = () => { const g = new T.Group(), sole = mesh(new T.CapsuleGeometry(.055, .17, 4, 10), boot, 0, -.05, -.02, g); sole.rotation.x = Math.PI / 2; sole.scale.set(1, 1, 1.05); const cuff = mesh(lathe([[.06, -.06], [.068, 0], [.074, .1], [.082, .17], [.07, .18]], 12), boot, 0, 0, .035, g); cuff.rotation.x = -.16; for (const y of [.02, .09]) mesh(box(.1, .014, .02), hard('#aeb4bd', .3, .8), 0, y, -.045 - y * .1, g); body.add(g); return g; };
-    const legs = [-1, 1].map(s => ({ s, thigh: limb(.098, pants), shin: limb(.088, pants), boot: makeBoot() }));
-    const arms = [-1, 1].map(s => ({ s, up: limb(.068, yoke), low: limb(.057, jacket), hand: mesh(new T.SphereGeometry(.058, 10, 8), glove), pole: board ? null : limb(.009, hard('#9aa3ad', .25, .8), stickGeo), basket: board ? null : mesh(new T.TorusGeometry(.035, .008, 5, 12), glove) }));
-    for (const l of legs) body.add(l.thigh, l.shin);
-    for (const a of arms) { body.add(a.up, a.low); if (a.pole) body.add(a.pole); }
+    // Coloca os ossos. S: pelve (posição e giro), curvatura da coluna, cabeça, mãos e pés; joelhos e cotovelos saem por cálculo
+    const C = J.thighL.clone().add(J.thighR).multiplyScalar(.5), SIDE = ['L', 'R'], rest = {}, FWD = V(0, 0, -1);
+    for (const s of SIDE) for (const [a, b, c] of [['arm', 'fore', 'hand'], ['thigh', 'shin', 'foot']]) {
+      const A = J[a + s], M1 = J[b + s], E = J[c + s], line = E.clone().sub(A).normalize(), pole = a === 'thigh' ? FWD.clone() : M1.clone().sub(A).addScaledVector(line, -M1.clone().sub(A).dot(line));
+      rest[a + s] = { l1: M1.distanceTo(A), l2: E.distanceTo(M1), q1: basis(M1.clone().sub(A), pole, new T.Quaternion()).invert(), q2: basis(E.clone().sub(M1), pole, new T.Quaternion()).invert() };
+    }
+    const qs = new T.Quaternion(), qc = new T.Quaternion(), qh = new T.Quaternion(), I = new T.Quaternion(), d = V(), m = V(), e = V(), from = V();
+    const put = (n, pos, q) => { bone[n].position.copy(pos); bone[n].quaternion.copy(q); };
+    function limb(names3, start, end, pole) {
+      const [a, b, c] = names3, R = rest[a]; d.subVectors(end, start); let D = d.length(); const max = (R.l1 + R.l2) * .998; if (D > max) { d.multiplyScalar(max / D); D = max; } D = Math.max(D, Math.abs(R.l1 - R.l2) + .02);
+      e.copy(start).add(d); d.normalize(); const x = (R.l1 * R.l1 - R.l2 * R.l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, R.l1 * R.l1 - x * x));
+      m.copy(pole).addScaledVector(d, -pole.dot(d)).normalize().multiplyScalar(h).addScaledVector(d, x).add(start);
+      put(a, start, basis(tmp.subVectors(m, start), pole, Qa).multiply(R.q1)); put(b, m, basis(tmp.subVectors(e, m), pole, Qb).multiply(R.q2)); put(c, e, Qb); return Qb;
+    }
+    function solve(S) {
+      const at = (n, base, baseN, q) => from.copy(J[n]).sub(baseN === 'C' ? C : J[baseN]).applyQuaternion(q).add(base).clone();
+      put('pelvis', at('pelvis', S.hip, 'C', S.q), S.q);
+      qs.copy(S.q).multiply(Qa.copy(I).slerp(S.bend, .5)); qc.copy(S.q).multiply(S.bend);
+      put('spine', at('spine', S.hip, 'C', S.q), qs); put('chest', at('chest', bone.spine.position, 'spine', qs), qc);
+      put('neck', at('neck', bone.chest.position, 'chest', qc), Qb.copy(qc).multiply(Qa.copy(I).slerp(S.look, .45))); qh.copy(qc).multiply(S.look); put('head', at('head', bone.neck.position, 'neck', bone.neck.quaternion), qh);
+      head.position.copy(bone.head.position); head.quaternion.copy(qh); spine.position.copy(bone.chest.position); spine.quaternion.copy(qc);
+      SIDE.forEach((s, i) => {
+        put('clav' + s, at('clav' + s, bone.chest.position, 'chest', qc), qc);
+        const sh = at('arm' + s, bone.chest.position, 'chest', qc), hand = S.free ? S.hand[i] : tmp.copy(S.hand[i]).add(sh).clone();
+        limb(['arm' + s, 'fore' + s, 'hand' + s], sh, hand, S.elbow[i]);
+        limb(['thigh' + s, 'shin' + s, 'foot' + s], at('thigh' + s, S.hip, 'C', S.q), S.foot[i], S.knee[i]);
+        const f = boots[i], ankle = bone['foot' + s].position; f.g.position.copy(ankle); f.g.quaternion.copy(S.sole[i]); tmp.subVectors(bone['shin' + s].position, ankle).normalize(); f.cuff.quaternion.copy(S.sole[i]).invert().multiply(Qa.setFromUnitVectors(UP, tmp));
+        if (poles) { poles[i].position.copy(bone['hand' + s].position).addScaledVector(tmp.subVectors(bone['hand' + s].position, bone['fore' + s].position).normalize(), .07 * u); poles[i].quaternion.setFromUnitVectors(UP, S.pole[i]); }
+      });
+    }
+    const two = () => [V(), V()], S = { hip: V(), q: new T.Quaternion(), bend: new T.Quaternion(), look: new T.Quaternion(), hand: two(), elbow: two(), foot: two(), knee: two(), sole: [new T.Quaternion(), new T.Quaternion()], pole: two(), free: false };
+    const E = new T.Euler(), turnTo = (q, x, y = 0, z = 0) => q.setFromEuler(E.set(x, y, z, 'YXZ')), LEG = rest.thighL.l1 + rest.thighL.l2;
 
-    // crouch 0..1, turn -1..1, brake 0..1, air 0..1
+    // Postura de quem desce. crouch, brake e air de 0 a 1, turn de -1 a 1
     const pose = { crouch: .3, turn: 0, brake: 0, air: 0 };
-    const hip = V(), foot = V(), knee = V(), hipSide = V(), sh = V(), el = V(), ha = V(), tipP = V();
     function update(target, dt, t) {
-      const k = Math.min(1, dt * 9);
-      for (const n in pose) pose[n] += ((target[n] || 0) - pose[n]) * k;
-      const { crouch, turn, brake, air } = pose, twist = board ? -1.15 : 0;
-      const hipY = .84 - crouch * .26 - air * .1 - Math.abs(turn) * .06 + Math.sin(t * 9) * .008;
-      hip.set(turn * .13, hipY, board ? 0 : .06 + crouch * .12);
-      upper.position.copy(hip);
-      upper.rotation.set(0, 0, 0);
-      upper.rotation.order = 'YXZ';
-      upper.rotation.y = twist; upper.rotation.x = -(.22 + crouch * (board ? .35 : .75)); upper.rotation.z = turn * (board ? 0 : .16);
-      head.rotation.set((.12 + crouch * .55), board ? 1.0 : -turn * .3, 0);
-      body.rotation.z = -turn * .42;
-      if (board) planks[0].rotation.y = -brake * 1.25;
-      else { planks[0].rotation.y = -brake * .42; planks[1].rotation.y = brake * .42; planks[0].position.x = -.13 - brake * .14; planks[1].position.x = .13 + brake * .14; }
-      for (const l of legs) {
-        if (board) foot.set(0, .13, l.s * .27).applyAxisAngle(UP, -brake * 1.25); else foot.set(l.s * (.13 + brake * .14), .13, 0);
-        l.boot.position.copy(foot); l.boot.rotation.y = board ? -1.4 - brake * 1.25 : 0;
-        hipSide.set(l.s * .09, 0, 0).applyAxisAngle(UP, twist).add(hip);
-        knee.addVectors(foot, hipSide).multiplyScalar(.5);
-        if (board) { knee.x += .1 + crouch * .16; knee.z += l.s * .05; } else knee.z -= .1 + crouch * .2;
-        between(l.shin, foot, knee); between(l.thigh, knee, hipSide);
+      const ease = 1 - Math.exp(-dt * 10);
+      for (const n in pose) pose[n] += ((target[n] || 0) - pose[n]) * ease;
+      const { crouch, turn, brake, air } = pose, bend = Math.abs(turn), sole = (.072 + .022 + lift) * u, high = sole + LEG * (.945 - crouch * .27 - bend * .07 - air * .16);
+      body.rotation.z = -turn * .5; S.free = false;
+      if (board) {
+        const yaw = -brake * 1.2, look = -1.22;
+        planks[0].rotation.y = yaw; planks[0].rotation.z = turn * .1;
+        S.hip.set(-.035 * u - crouch * .13 * u + turn * .10 * u, high - .02 * u, .02 * u); turnTo(S.q, -.18 - crouch * .28, look + yaw * .55, 0); turnTo(S.bend, -.08 - crouch * .34 + turn * .12, .22, 0); turnTo(S.look, .16 + crouch * .42, .86 - yaw * .3, 0);
+        [-1, 1].forEach((s, i) => {
+          S.foot[i].set(0, sole, s * .27 * u).applyAxisAngle(UP, yaw); S.knee[i].set(1, .15, s * .42).applyAxisAngle(UP, yaw); turnTo(S.sole[i], 0, -Math.PI / 2 - s * .22 + yaw);
+          S.hand[i].set((.16 + turn * .10) * u, (-.33 + air * .20 + bend * .05 + s * turn * .05) * u, s * (.27 + bend * .07 + air * .08) * u); S.elbow[i].set(-.7, -.5, s * .5);
+        });
+      } else {
+        const wide = (.125 + brake * .13) * u, wedge = brake * .4;
+        S.hip.set(turn * .10 * u, high, (.015 + crouch * .15) * u); turnTo(S.q, -.14 - crouch * .42, turn * .12, turn * .12); turnTo(S.bend, -.10 - crouch * .56, turn * .16, turn * .24); turnTo(S.look, .10 + crouch * .72, -turn * .22, turn * .10);
+        [-1, 1].forEach((s, i) => {
+          const inside = Math.max(0, s * turn); // perna de dentro da curva dobra mais
+          S.foot[i].set(s * wide, sole + inside * .05 * u, -inside * .07 * u); S.knee[i].set(-s * wedge * .4 + turn * .25, 0, -1); turnTo(S.sole[i], 0, -s * wedge * -1);
+          if (planks[i]) { planks[i].position.set(S.foot[i].x, inside * .05 * u, S.foot[i].z); planks[i].rotation.y = s * wedge; }
+          const tuck = Math.max(0, crouch - .45) / .55, sway = Math.sin(t * 2.3 + i * 2) * .012;
+          S.hand[i].set(s * (.13 - tuck * .22 + air * .16 + bend * .05) * u, (-.30 + tuck * .20 + air * .16 - inside * .10 + sway) * u, (-.30 - tuck * .11 + inside * .06 - Math.max(0, -s * turn) * .05) * u); S.elbow[i].set(s * (1 - tuck * .6), -.55, .75);
+          S.pole[i].set(-s * (.12 + air * .3), .62 - tuck * .52, -.72 - tuck * .2).normalize();
+        });
       }
-      upper.updateMatrix();
-      for (const a of arms) {
-        sh.set(a.s * .21, .46, 0).applyMatrix4(upper.matrix);
-        if (board) { el.set(a.s * .42, .33 + air * .15, 0).applyMatrix4(upper.matrix); ha.set(a.s * .62, .3 + air * .38 + a.s * turn * .1, -.08).applyMatrix4(upper.matrix); }
-        else {
-          el.copy(sh).add(tmp.set(a.s * (.15 - crouch * .06 + air * .12), -.17 + air * .16, -.12 - crouch * .06));
-          ha.copy(el).add(tmp.set(-a.s * crouch * .08 + a.s * air * .12, .02 + air * .16, -.22));
-        }
-        between(a.up, sh, el); between(a.low, el, ha); a.hand.position.copy(ha);
-        if (a.pole) { tipP.copy(ha).add(tmp.set(a.s * (.05 + air * .2), -.5 + crouch * .42, .72 - (1 - crouch) * .25)); between(a.pole, ha, tipP); a.basket.position.lerpVectors(ha, tipP, .93); a.basket.quaternion.copy(a.pole.quaternion).multiply(LIE); }
-      }
+      solve(S);
     }
     update(pose, 1, 0);
-    return { root, body, update };
+    return { root, body, update, solve, S, turnTo, u, planks, poles, boots, bone, figure, head, LEG, sole: .094 * u };
   }
 
   // ---------- mundo de uma pista ----------
@@ -451,12 +502,12 @@
 
     // Estacas na borda, na cor da pista
     const stakes = [], color = SKI.colors[p.color].hex;
-    for (let d = 0; d < course.length; d += 22) for (const s of [-1, 1]) stakes.push([course.center(d) + s * course.halfWidth, d]);
+    for (let d = 0; d < course.length; d += 22) for (const s of [-1, 1]) stakes.push([course.center(d) + s * course.width(d), d]);
     const stake = new T.InstancedMesh(merge([[cyl(.05, .05, 1.5, 6), '#ffffff', 0, .7], [cyl(.24, .24, .06, 14), color, 0, 1.55, 0, Math.PI / 2]]), solid, stakes.length);
     stakes.forEach(([x, d], i) => stake.setMatrixAt(i, M.makeTranslation(x, ground(x, d), -d))); stake.frustumCulled = false; scene.add(stake);
 
     // Teleférico ao lado da pista
-    const liftX = d => course.center(d) + course.halfWidth + 9, towers = [];
+    const liftX = d => course.center(d) + course.width(d) + 9, towers = [];
     for (let d = -20; d <= course.length + 80; d += 50) towers.push(V(liftX(d), ground(liftX(d), d) + 9.5, -d));
     const tower = new T.InstancedMesh(merge([[cyl(.2, .32, 10, 8), '#7d8794', 0, -4.9], [box(4.4, .28, .3), '#7d8794', 0, .1]]), solid, towers.length);
     towers.forEach((t, i) => tower.setMatrixAt(i, M.makeTranslation(t.x, t.y, t.z))); tower.castShadow = true; tower.frustumCulled = false; scene.add(tower);
@@ -467,13 +518,13 @@
 
     // Largada e chegada
     for (const [d, text, bg] of [[6, 'LARGADA', color], [course.length, 'CHEGADA', '#e2323f']]) {
-      const half = course.halfWidth * .72, c = course.center(d), top = ground(c, d) + 6;
+      const half = course.width(d) * .72, c = course.center(d), top = ground(c, d) + 6;
       for (const s of [-1, 1]) { const x = c + s * half, h = top - ground(x, d) + 1, post = new T.Mesh(cyl(.22, .22, h, 8), mat('#f4f6fa')); post.position.set(x, top - h / 2 + .5, -d); post.castShadow = true; scene.add(post); }
       const b = sign(text, bg, '#ffffff', half * 2, 1.9, Math.min(110, 1024 * 1.9 / (half * 2) * .8)); b.position.set(c, top, -d); scene.add(b);
     }
 
     // Outros esquiadores
-    const others = course.skiers.map((s, i) => { const r = makeRider(i % 3 === 2 ? 'crianca' : 'adulto', i % 2 ? 'snowboard' : 'esqui', env, outfits[i % 2 ? 'outro' : 'outro2']); scene.add(r.root); return r; });
+    const others = course.skiers.map((s, i) => { const r = makeRider(i % 3 === 2 ? 'crianca' : 'adulto', i % 2 ? 'snowboard' : 'esqui', env, outfits[i % 2 ? 'outro' : 'outro2'], { lite: true, pack: i % 2 === 0 }); scene.add(r.root); return r; });
 
     // Marcas na neve
     const MARKS = 420, marks = new Float32Array(MARKS * 18), markGeo = new T.BufferGeometry();

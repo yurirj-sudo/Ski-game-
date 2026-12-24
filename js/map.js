@@ -21,9 +21,17 @@
   const tree = (x, y, s) => `<path d="M${x} ${y - 26 * s}l${9 * s} ${26 * s}h${-18 * s}z" fill="#1f5a49"/><path d="M${x} ${y - 26 * s}l${4 * s} ${11 * s}h${-8 * s}z" fill="#fff"/>`;
   const chalet = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-20 0v-20h40v20z" fill="${c}"/><path d="M-27-17L0-40 27-17z" fill="#fff"/><path d="M-27-17L0-40 27-17l-4 3L0-33-23-14z" fill="#b9cfea"/><path d="M-13-12h8v8h-8zM5-12h8v8H5z" fill="#ffd76a"/></g>`;
 
+  // O traçado no mapa é o da pista de verdade, visto de cima e reduzido
+  const runs = Object.fromEntries(SKI.places.map(p => {
+    const c = SKI.makeCourse(p), [x1, y1, x2, y2] = p.map.lift, end = c.center(c.length), M = 160, pts = [];
+    for (let i = 0; i <= M; i++) { const t = i / M; pts.push([t, c.center(t * c.length) - end * t]); }
+    const wide = Math.max(...pts.map(q => Math.abs(q[1]))), lo = Math.min(...pts.map(q => q[1])), k = 36 / wide;
+    return [p.id, 'M' + pts.map(([t, x]) => `${(x2 + 12 + (x1 + 84 - x2 - 12) * Math.pow(t, .8) + (x - lo * .5) * k).toFixed(1)} ${(y2 - 8 + (y1 + 2 - y2 + 8) * t).toFixed(1)}`).join('L')];
+  }));
+
   function trees() {
     const lines = SKI.places.flatMap(p => {
-      const e = document.createElementNS('http://www.w3.org/2000/svg', 'path'); e.setAttribute('d', p.map.run);
+      const e = document.createElementNS('http://www.w3.org/2000/svg', 'path'); e.setAttribute('d', runs[p.id]);
       const n = e.getTotalLength(), pts = Array.from({ length: 30 }, (_, i) => e.getPointAtLength(n * i / 29)), [a, b, c, d] = p.map.lift;
       return [...pts, ...Array.from({ length: 24 }, (_, i) => ({ x: a + (c - a) * i / 23, y: b + (d - b) * i / 23 }))];
     });
@@ -45,8 +53,8 @@
     const station = (x, y, s) => `<path d="M${x - 19 * s} ${y + 17 * s}v${-24 * s}h${38 * s}v${24 * s}z" fill="${c.hex}"/><path d="M${x - 24 * s} ${y - 6 * s}l${24 * s} ${-14 * s} ${24 * s} ${14 * s}z" fill="#fff" stroke="#9db6d6" stroke-width="1.5"/>`;
     const cy = y1 - 74;
     return `<g class="place" data-id="${p.id}" role="button" tabindex="0" aria-label="${p.lift}, pista ${c.name.toLowerCase()}">
-      <path d="${p.map.run}" fill="none" stroke="#fff" stroke-width="27" stroke-linecap="round"/>
-      <path d="${p.map.run}" fill="none" stroke="${c.hex}" stroke-width="9" stroke-linecap="round"/>
+      <path d="${runs[p.id]}" fill="none" stroke="#fff" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${runs[p.id]}" fill="none" stroke="${c.hex}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
       <path class="cable" d="M${x1} ${y1}L${x2} ${y2}" stroke="#25324a" stroke-width="3"/>${mid}${station(x2, y2, .8)}${station(x1, y1, 1.15)}
       <path class="hit" d="M${x1} ${y1}L${x2} ${y2}"/>
       <g class="cta" transform="translate(${x1} ${cy})"><rect class="ring" x="-58" y="-24" width="116" height="48" rx="24" fill="none" stroke="#ff5a1f"/><rect x="-58" y="-24" width="116" height="48" rx="24" fill="#ff5a1f" stroke="#fff" stroke-width="4"/><text y="9" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="29" fill="#1c0a02">Subir</text></g>

@@ -23,20 +23,30 @@
 
   // d = metros percorridos ladeira abaixo; x = posição lateral
   function makeCourse(place) {
-    const rnd = random(place.seed), W = place.halfWidth, L = place.length;
-    const phase = rnd() * 6;
-    const center = d => place.curve * smooth(0, 160, d) * (Math.sin(d / 95 + phase) * 0.75 + Math.sin(d / 41 + phase * 2) * 0.25);
-    // Declive ao longo da pista: alterna patamares e paredões, com início e fim mais calmos
-    const PITCH = 25;
-    const wave = r => smooth(20, 110, r) * (1 - smooth(L - 90, L, r)) * place.waves * PITCH * (Math.cos(r / PITCH + phase) + 0.18 * Math.cos(2 * r / PITCH));
+    const rnd = random(place.seed), L = place.path.reduce((a, t) => a + t[0], 0), phase = rnd() * 6;
+    // Desenrola os trechos de metro em metro, suaviza as emendas e soma direção e declive
+    const BEFORE = 90, N = Math.round(BEFORE + L + 280), tables = [1, 2, 3].map(k => {
+      let v = new Float64Array(N), i = 0;
+      const at = d => { let e = 0; for (const t of place.path) { e += t[0]; if (d < e) return t[k]; } return k === 1 ? 0 : k === 3 ? 0.35 : place.path.at(-1)[k]; };
+      for (; i < N; i++) v[i] = at(i - BEFORE);
+      for (const half of [16, 14]) {
+        const sum = new Float64Array(N + 1); for (i = 0; i < N; i++) sum[i + 1] = sum[i] + v[i];
+        v = v.map((_, q) => { const a = Math.max(0, q - half), b = Math.min(N, q + half + 1); return (sum[b] - sum[a]) / (b - a); });
+      }
+      return v;
+    });
+    const across = new Float64Array(N), drop = new Float64Array(N);
+    for (let i = 1; i < N; i++) { across[i] = across[i - 1] + Math.tan(tables[0][i] * Math.PI / 180); drop[i] = drop[i - 1] + place.slope * tables[2][i]; }
+    const read = (t, d) => { const q = clamp(d + BEFORE, 0, N - 1.001), i = Math.floor(q), f = q - i; return t[i] * (1 - f) + t[i + 1] * f; };
+    const x0 = across[BEFORE], y0 = drop[BEFORE];
+    const center = d => read(across, d) - x0, width = d => read(tables[1], d);
     const height = (x, d) => {
-      const run = d < L ? d : L + 45 * (1 - Math.exp(-(d - L) / 45));
-      const off = x - center(d), side = Math.max(0, Math.abs(off) - W);
+      const off = x - center(d), side = Math.max(0, Math.abs(off) - width(d));
       const calm = smooth(0, 60, d) * (1 - smooth(L - 40, L, d));
-      const rolls = calm * (Math.sin(d / 23 + x / 40) * 0.75 + Math.sin(d / 11 - x / 9) * 0.16);
+      const rolls = calm * (Math.sin(d / 23 + off / 40 + phase) * 0.6 + Math.sin(d / 11 - off / 9) * 0.14);
       const cliff = off < 0 ? place.drop : 0;
       const bank = side * side * 0.011 / (1 + side * 0.02) * (cliff ? 0 : 1) - cliff * side * smooth(0, 14, side) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
-      return -place.slope * (run + wave(run)) + rolls + bank;
+      return y0 - read(drop, d) + rolls + bank;
     };
     const bend = d => Math.atan((center(d + 3) - center(d - 3)) / 6); // direção da pista no ponto d
     const grade = d => (height(center(d), d - 2) - height(center(d), d + 2)) / 4; // declive no ponto d
@@ -46,7 +56,7 @@
     const gates = [];
     let sideSign = rnd() < 0.5 ? -1 : 1;
     for (let d = 95; d < L - 40; d += place.gateSpacing) {
-      const reach = Math.min(W - place.gateHalf - 1.5, 9);
+      const reach = Math.min(width(d) - place.gateHalf - 1.5, 9);
       gates.push({ d, x: center(d) + sideSign * reach * (0.35 + rnd() * 0.65), half: place.gateHalf, index: gates.length });
       sideSign *= rnd() < 0.8 ? -1 : 1;
     }
@@ -73,7 +83,7 @@
     const obstacles = [];
     for (const [kind, count] of Object.entries(place.obstacles)) {
       for (let made = 0, tries = 0; made < count && tries < 4000; tries++) {
-        const d = 70 + rnd() * (L - 110), x = center(d) + (rnd() * 2 - 1) * (W - 1);
+        const d = 70 + rnd() * (L - 110), x = center(d) + (rnd() * 2 - 1) * (width(d) - 1);
         const k = KINDS[kind];
         if (Math.abs(x - line(d)) < 3.4 + k.r) continue;
         if (gates.some(g => Math.abs(g.d - d) < 9 && Math.abs(g.x - x) < g.half + 3)) continue;
@@ -89,9 +99,9 @@
     const scatter = (kind, count) => {
       for (let i = 0; i < count; i++) {
         const d = -50 + rnd() * (L + 190), s = rnd() < 0.5 ? -1 : 1;
-        const x = center(d) + s * (W + 2.5 + Math.pow(rnd(), 1.4) * 62);
+        const x = center(d) + s * (width(d) + 2.5 + Math.pow(rnd(), 1.4) * 62);
         if (d < 30 && Math.abs(x) < 30) continue;
-        if (s > 0 && Math.abs(x - center(d) - W - 9) < 3.5) continue; // corredor do teleférico
+        if (s > 0 && Math.abs(x - center(d) - width(d) - 9) < 3.5) continue; // corredor do teleférico
         scenery.push({ kind, x, d, ...KINDS[kind], size: 0.8 + rnd() * 0.8, turn: rnd() * 6.28 });
       }
     };
@@ -104,14 +114,14 @@
 
     const buckets = new Map();
     for (const o of [...obstacles, ...scenery]) {
-      if (Math.abs(o.x - center(o.d)) > W + 22) continue;
+      if (Math.abs(o.x - center(o.d)) > width(o.d) + 22) continue;
       const k = Math.floor(o.d / 10);
       if (!buckets.has(k)) buckets.set(k, []);
       buckets.get(k).push(o);
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, halfWidth: W, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
+    return { place, length: L, width, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
   }
 
   function rampLift(course, x, d) {
@@ -146,7 +156,7 @@
 
     for (const k of s.skiers) {
       if (k.d - s.d < 170 && k.d < course.length + 25) { k.d += k.speed * dt; k.t += dt; }
-      const x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.halfWidth * 0.55;
+      const x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.width(k.d) * 0.55;
       k.heading += (clamp((x - k.x) / dt / k.speed, -0.8, 0.8) - k.heading) * Math.min(1, dt * 5);
       k.x = x;
     }
@@ -159,7 +169,7 @@
 
     const flying = s.air > 0 && !s.onRamp;
     const push = clamp(input.steer || 0, -1, 1), steer = s.finished || Math.abs(push) < 0.04 ? 0 : push;
-    const bend = course.bend(s.d + s.speed * 0.32); // sem comando, os esquis acompanham a pista em vez de seguir reto para fora dela
+    const bend = course.bend(s.d + s.speed * 0.42); // sem comando, os esquis acompanham a pista em vez de seguir reto para fora dela
     s.brake = s.finished ? s.d > course.length + 12 : !!input.brake;
     s.straight = steer || s.brake ? 0 : s.straight + dt;
     s.tuck = s.straight > 0.35 && s.speed > 8;
@@ -167,13 +177,13 @@
     if (steer) s.heading += steer * c.turn * (flying ? 0.45 : 1) * dt;
     else {
       // ...e, na beirada, voltam de leve para dentro
-      const off = (s.x - course.center(s.d)) / course.halfWidth, inward = Math.sign(off) * smooth(0.55, 1.1, Math.abs(off)) * 0.12;
-      s.heading += (bend - inward - s.heading) * (1 - Math.exp(-5 * dt));
+      const off = (s.x - course.center(s.d)) / course.width(s.d), inward = Math.sign(off) * smooth(0.35, 1.05, Math.abs(off)) * 0.38;
+      s.heading += (bend - inward - s.heading) * (1 - Math.exp(-6 * dt));
     }
-    s.heading = clamp(s.heading, bend - 1, bend + 1);
+    s.heading = clamp(s.heading, Math.max(-1.3, bend - 1), Math.min(1.3, bend + 1));
     if (!flying) s.travel += (s.heading - s.travel) * (1 - Math.exp(-c.grip * dt));
 
-    const side = Math.abs(s.x - course.center(s.d)) - course.halfWidth;
+    const side = Math.abs(s.x - course.center(s.d)) - course.width(s.d);
     if (!flying) {
       const pull = 6 + 7 * p.slope, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
       const local = clamp(course.grade(s.d) / p.slope, 0.65, 1.45); // no paredão acelera, no patamar perde
@@ -186,7 +196,7 @@
 
     s.x += Math.sin(s.travel) * s.speed * dt;
     s.d += Math.cos(s.travel) * s.speed * dt;
-    const limit = course.halfWidth + 15, off = s.x - course.center(s.d);
+    const limit = course.width(s.d) + 15, off = s.x - course.center(s.d);
     if (Math.abs(off) > limit) { s.x = course.center(s.d) + Math.sign(off) * limit; s.heading *= 1 - 3 * dt; }
 
     // Salto: "air" é a altura em relação à neve

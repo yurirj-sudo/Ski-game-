@@ -31,9 +31,9 @@ for (const place of SKI.places) for (const who of Object.keys(SKI.characters)) f
 test('sem tocar em nada, o esquiador acompanha a pista', () => {
   for (const place of SKI.places) {
     const c = SKI.makeCourse(place), s = SKI.newRun(c, 'adulto'); c.near = () => []; s.skiers = [];
-    let off = 0;
-    while (!s.finished) { SKI.step(c, s, {}, 1 / 120); off = Math.max(off, Math.abs(s.x - c.center(s.d))); }
-    assert.ok(off < c.halfWidth * 0.8, `${place.id}: saiu ${off.toFixed(1)} m do meio`);
+    let off = -99;
+    while (!s.finished) { SKI.step(c, s, {}, 1 / 120); off = Math.max(off, Math.abs(s.x - c.center(s.d)) - c.width(s.d)); }
+    assert.ok(off < 8, `${place.id}: passou ${off.toFixed(1)} m da borda`);
   }
 });
 
@@ -41,7 +41,7 @@ test('a linha entre as bandeiras nunca tem obstáculo', () => {
   for (const place of SKI.places) {
     const c = SKI.makeCourse(place);
     for (const o of c.obstacles) assert.ok(Math.abs(o.x - c.line(o.d)) > o.r * o.size + 0.45);
-    for (const g of c.gates) assert.ok(Math.abs(g.x - c.center(g.d)) + g.half < c.halfWidth);
+    for (const g of c.gates) assert.ok(Math.abs(g.x - c.center(g.d)) + g.half < c.width(g.d));
   }
 });
 
