@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Morro Abaixo</title>
+<meta name="claude:search" content="Jogo de esqui e snowboard em 3D, em terceira pessoa. O jogador escolhe a cor da pista num mapa ilustrado da montanha (verde, azul, vermelha ou preta), sobe de teleférico e desce desviando de árvores e pedras, passando pelas bandeiras e pulando rampas. Dá para jogar como criança ou adulto, no computador e no celular.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&family=Barlow:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="map">
+<canvas id="view" aria-label="Descida em 3D"></canvas>
+
+<main id="map">
+  <section class="panel">
+    <h1>Morro Abaixo</h1>
+    <h2 id="lc">Escolha a cor da pista</h2>
+    <div class="colors" id="colors" role="group" aria-labelledby="lc"></div>
+    <div class="pair">
+      <div><h2 id="lw">Quem desce</h2><div class="choice" id="who" role="group" aria-labelledby="lw"></div></div>
+      <div><h2 id="lg">Equipamento</h2><div class="choice" id="gear" role="group" aria-labelledby="lg"></div></div>
+    </div>
+    <p id="about" aria-live="polite"></p>
+  </section>
+  <div class="mountain"><svg id="mountain" viewBox="195 70 640 775" role="group" aria-label="Mapa da montanha"></svg></div>
+</main>
+<button id="skip" class="btn light" hidden>Pular subida</button>
+
+<div id="hud" hidden>
+  <div class="bib"><b id="time">0,0</b><span id="flags"></span></div>
+  <div id="speed"><b>0</b> km/h</div>
+  <div id="progress"><i></i></div>
+  <div id="toast" aria-live="polite"></div>
+  <div id="big"></div>
+  <p id="hint"></p>
+  <button id="touchJump" class="touch">Pular</button>
+  <button id="touchBrake" class="touch">Frear</button>
+</div>
+<div id="corner">
+  <button id="mute" class="btn light">Som ligado</button>
+  <button id="pause" class="btn light" hidden>Pausar</button>
+</div>
+
+<div id="dialog" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <h2 id="dt"></h2><div id="dbody"></div>
+  <div class="actions"><button id="d1" class="btn"></button><button id="d2" class="btn light">Voltar ao mapa</button></div>
+</div></div>
+<div id="fade"></div>
+
+<script src="js/three.min.js"></script>
+<script src="js/places.js"></script>
+<script src="js/course.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/map.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+// Regras do jogo sem nada de tela: gera a pista e calcula a física. Roda também no Node (tests/).
+(() => {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  function random(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Tamanho de cada obstáculo: r = raio de colisão, h = altura (dá para pular se estiver acima dela)
+  const KINDS = {
+    rock: { r: 0.85, h: 0.75 }, log: { r: 1.1, h: 0.55 }, snowman: { r: 0.55, h: 1.4 },
+    pine: { r: 0.5, h: 9 },
+  };
+  const RAMP = { half: 2.6, length: 6, height: 1.35 };
+  const GATE_PENALTY = 3, JUMP_BONUS = 1;
+
+  // d = metros percorridos ladeira abaixo; x = posição lateral
+  function makeCourse(place) {
+    const rnd = random(place.seed), W = place.halfWidth, L = place.length;
+    const phase = rnd() * 6;
+    const center = d => place.curve * smooth(0, 160, d) * (Math.sin(d / 95 + phase) * 0.75 + Math.sin(d / 41 + phase * 2) * 0.25);
+    const height = (x, d) => {
+      const run = d < L ? d : L + 45 * (1 - Math.exp(-(d - L) / 45));
+      const side = Math.max(0, Math.abs(x - center(d)) - W);
+      const calm = smooth(0, 60, d) * (1 - smooth(L - 40, L, d));
+      const rolls = calm * (Math.sin(d / 23 + x / 40) * 0.75 + Math.sin(d / 11 - x / 9) * 0.16);
+      const bank = side * side * 0.011 / (1 + side * 0.02) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
+      return -place.slope * run + rolls + bank;
+    };
+
+    const gates = [];
+    let sideSign = rnd() < 0.5 ? -1 : 1;
+    for (let d = 95; d < L - 40; d += place.gateSpacing) {
+      const reach = Math.min(W - place.gateHalf - 1.5, 9);
+      gates.push({ d, x: center(d) + sideSign * reach * (0.35 + rnd() * 0.65), half: place.gateHalf, index: gates.length });
+      sideSign *= rnd() < 0.8 ? -1 : 1;
+    }
+
+    // Linha que liga as bandeiras: fica sempre livre, então toda pista tem um caminho limpo
+    const knots = [{ d: 0, x: 0 }, ...gates, { d: L, x: center(L) }];
+    const line = d => {
+      let i = 0;
+      while (i < knots.length - 2 && knots[i + 1].d < d) i++;
+      const a = knots[i], b = knots[i + 1];
+      const t = smooth(0, 1, (d - a.d) / (b.d - a.d));
+      return center(d) + (a.x - center(a.d)) * (1 - t) + (b.x - center(b.d)) * t;
+    };
+
+    const ramps = [];
+    const order = gates.slice(0, -1).map((g, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    for (const i of order.slice(0, place.ramps)) {
+      const d = gates[i].d + place.gateSpacing * 0.38;
+      ramps.push({ d, x: line(d + 3) });
+    }
+    ramps.sort((a, b) => a.d - b.d);
+
+    const obstacles = [];
+    for (const [kind, count] of Object.entries(place.obstacles)) {
+      for (let made = 0, tries = 0; made < count && tries < 4000; tries++) {
+        const d = 70 + rnd() * (L - 110), x = center(d) + (rnd() * 2 - 1) * (W - 1);
+        const k = KINDS[kind];
+        if (Math.abs(x - line(d)) < 3.4 + k.r) continue;
+        if (gates.some(g => Math.abs(g.d - d) < 9 && Math.abs(g.x - x) < g.half + 3)) continue;
+        if (ramps.some(r => d > r.d - 10 && d < r.d + 32 && Math.abs(r.x - x) < 5)) continue;
+        if (obstacles.some(o => Math.hypot(o.d - d, o.x - x) < 5)) continue;
+        obstacles.push({ kind, x, d, ...k, size: 0.85 + rnd() * 0.35, turn: rnd() * 6.28 });
+        made++;
+      }
+    }
+
+    // Fora da pista: floresta e pedras. "scenery" longe demais para alcançar não colide.
+    const scenery = [];
+    const scatter = (kind, count) => {
+      for (let i = 0; i < count; i++) {
+        const d = -50 + rnd() * (L + 190), s = rnd() < 0.5 ? -1 : 1;
+        const x = center(d) + s * (W + 2.5 + Math.pow(rnd(), 1.4) * 62);
+        if (d < 30 && Math.abs(x) < 30) continue;
+        if (s > 0 && Math.abs(x - center(d) - W - 9) < 3.5) continue; // corredor do teleférico
+        scenery.push({ kind, x, d, ...KINDS[kind], size: 0.8 + rnd() * 0.8, turn: rnd() * 6.28 });
+      }
+    };
+    scatter('pine', place.forest);
+    scatter('rock', place.sideRocks);
+
+    const skiers = [];
+    for (let i = 0; i < place.skiers; i++)
+      skiers.push({ d0: 190 + i * (L - 420) / Math.max(1, place.skiers - 1), phase: rnd() * 6, speed: 7.5 + rnd() * 2 });
+
+    const buckets = new Map();
+    for (const o of [...obstacles, ...scenery]) {
+      if (Math.abs(o.x - center(o.d)) > W + 22) continue;
+      const k = Math.floor(o.d / 10);
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(o);
+    }
+    const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
+
+    return { place, length: L, halfWidth: W, center, height, line, gates, ramps, obstacles, scenery, skiers, near };
+  }
+
+  function rampLift(course, x, d) {
+    for (const r of course.ramps)
+      if (d >= r.d && d < r.d + RAMP.length && Math.abs(x - r.x) < RAMP.half) {
+        const t = (d - r.d) / RAMP.length;
+        return RAMP.height * t * t * (1.6 - 0.6 * t);
+      }
+    return 0;
+  }
+
+  function newRun(course, characterId, gearId = 'esqui') {
+    const c = SKI.characters[characterId], g = SKI.gear[gearId];
+    return {
+      characterId, gearId,
+      body: { radius: c.radius, turn: c.turn * g.turn, topSpeed: c.topSpeed * g.topSpeed, jump: c.jump * g.jump, grip: course.place.grip * g.grip, powder: g.powder },
+      x: 0, d: 0, speed: 0, heading: 0, travel: 0,
+      air: 0, vy: 0, airTime: 0, onRamp: false, fromRamp: false, straight: 0, tuck: false, brake: false,
+      time: 0, down: 0, safe: 0, nextGate: 0, passed: 0, missed: 0, jumps: 0, crashes: 0, finished: false,
+      skiers: course.skiers.map(s => ({ ...s, d: s.d0, x: course.center(s.d0), t: 0, heading: 0 })),
+    };
+  }
+
+  const total = s => Math.max(0, s.time + s.missed * GATE_PENALTY - s.jumps * JUMP_BONUS);
+
+  // Avança a descida em dt segundos. input: { steer: -1..1, brake, jump }. Devolve os eventos do passo.
+  function step(course, s, input, dt) {
+    const events = [], p = course.place, c = s.body;
+    if (!s.finished) s.time += dt;
+    s.safe = Math.max(0, s.safe - dt);
+
+    for (const k of s.skiers) {
+      if (k.d - s.d < 150 && k.d < course.length + 25) { k.d += k.speed * dt; k.t += dt; }
+      const x = course.center(k.d) + Math.sin(k.t * 0.8 + k.phase) * course.halfWidth * 0.55;
+      k.heading += (clamp((x - k.x) / dt / k.speed, -0.8, 0.8) - k.heading) * Math.min(1, dt * 5);
+      k.x = x;
+    }
+
+    if (s.down > 0) {
+      s.down -= dt; s.air = Math.max(0, s.air - 5 * dt);
+      if (s.down <= 0) { s.down = 0; s.speed = 5; s.heading = s.travel = 0; s.safe = 1.8; events.push({ type: 'up' }); }
+      return events;
+    }
+
+    const flying = s.air > 0 && !s.onRamp;
+    const steer = s.finished ? 0 : clamp(input.steer || 0, -1, 1);
+    s.brake = s.finished ? s.d > course.length + 12 : !!input.brake;
+    s.straight = steer || s.brake ? 0 : s.straight + dt;
+    s.tuck = s.straight > 0.35 && s.speed > 8;
+
+    if (steer) s.heading += steer * c.turn * (flying ? 0.45 : 1) * dt;
+    else s.heading *= Math.exp(-2.6 * dt);
+    s.heading = clamp(s.heading, -1.1, 1.1);
+    if (!flying) s.travel += (s.heading - s.travel) * (1 - Math.exp(-c.grip * dt));
+
+    const side = Math.abs(s.x - course.center(s.d)) - course.halfWidth;
+    if (!flying) {
+      const pull = 9.8 * p.slope * 1.55, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
+      let a = pull * Math.cos(s.travel) - pull * (s.speed / top) ** 2;
+      a -= Math.abs(Math.sin(s.travel)) * s.speed * 0.16;
+      if (s.brake) a -= p.ice ? 9 : 13;
+      if (side > 0) a -= s.speed * 0.42 * c.powder;
+      s.speed = Math.max(s.finished && s.d > course.length + 12 ? 0 : 2.5, s.speed + a * dt);
+    }
+
+    s.x += Math.sin(s.travel) * s.speed * dt;
+    s.d += Math.cos(s.travel) * s.speed * dt;
+    const limit = course.halfWidth + 15, off = s.x - course.center(s.d);
+    if (Math.abs(off) > limit) { s.x = course.center(s.d) + Math.sign(off) * limit; s.heading *= 1 - 3 * dt; }
+
+    // Salto: "air" é a altura em relação à neve
+    const lift = rampLift(course, s.x, s.d);
+    if (!flying && lift > 0 && lift >= s.air - 0.25) { s.onRamp = true; s.air = lift; s.vy = 0; }
+    else if (s.onRamp) { s.onRamp = false; s.fromRamp = true; s.vy = 2.4 + s.speed * 0.2; s.airTime = 0; events.push({ type: 'takeoff', ramp: true }); }
+    if (input.jump && !flying && !s.finished) {
+      s.vy = c.jump + (s.onRamp ? s.speed * 0.2 : 0); s.fromRamp = s.onRamp; s.onRamp = false;
+      s.air += 0.01; s.airTime = 0; events.push({ type: 'takeoff', ramp: s.fromRamp });
+    }
+    if (!s.onRamp && (s.air > 0 || s.vy > 0)) {
+      s.vy -= 13.5 * dt; s.air += s.vy * dt; s.airTime += dt;
+      if (s.air <= 0) {
+        s.air = 0; s.vy = 0;
+        const bonus = s.fromRamp && s.airTime > 0.6 && !s.finished;
+        if (bonus) s.jumps++;
+        s.fromRamp = false;
+        events.push({ type: 'land', bonus });
+      }
+    }
+
+    while (s.nextGate < course.gates.length && s.d >= course.gates[s.nextGate].d) {
+      const g = course.gates[s.nextGate++], ok = Math.abs(s.x - g.x) < g.half;
+      if (ok) { s.passed++; s.speed += 0.8; } else s.missed++;
+      events.push({ type: ok ? 'gate' : 'miss', gate: g });
+    }
+    if (!s.finished && s.d >= course.length) { s.finished = true; events.push({ type: 'finish' }); }
+
+    if (!s.safe && !s.finished) {
+      const hit = course.near(s.d).find(o => s.air < o.h * o.size && Math.hypot(o.x - s.x, o.d - s.d) < o.r * o.size + c.radius)
+        || s.skiers.find(k => s.air < 1.5 && Math.hypot(k.x - s.x, k.d - s.d) < 0.5 + c.radius);
+      if (hit) {
+        s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++;
+        events.push({ type: 'crash', kind: hit.kind || 'skier' });
+      }
+    }
+    return events;
+  }
+
+  const medal = (place, t) => ['ouro', 'prata', 'bronze'][place.medals.findIndex(m => t <= m)] || null;
+
+  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS });
+})();
