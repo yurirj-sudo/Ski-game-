@@ -230,7 +230,7 @@
       const f = m ? K.smooth(0, 1, run.trick.t / run.trick.time) * Math.PI * 2 : 0; B.rotation.x = m ? (m.flip || 0) * f : 0; B.rotation.y = m ? -(m.turn || 0) * run.trick.side * f : 0;
       B.position.set(0, 0, 0); if (m) B.position.copy(waist.set(0, .85 * rider.u, 0)).sub(waist.applyEuler(B.rotation));
     }
-    flyKit(dt); r.visible = true;
+    flyKit(dt); r.visible = true; rider.flow?.(run.down ? 2 : run.speed, clock, dt);
 
     const ground = run.air <= 0 && !run.down && run.speed > 1, scale = r.scale.x, c = Math.cos(run.heading), s = Math.sin(run.heading);
     if (pick.gear === 'snowboard') world.track('b', run.x, run.d, .13 * scale + Math.abs(t) * .05, ground);
@@ -239,10 +239,10 @@
     if (ground) {
       const slip = Math.abs(run.heading - run.travel) + Math.abs(t) * .5 + (run.brake ? 1 : 0), out = -Math.sign(t || 1), v = run.speed;
       const fx = Math.sin(run.travel) * v, fz = -Math.cos(run.travel) * v, count = (v * .8 + slip * v * 6) * dt; let n = Math.floor(count + Math.random());
-      const hard = Math.min(1, slip * 1.4);
+      const hard = Math.min(1, slip * 1.4), dye = wallet.current('rastro').id; if (dye !== 'padrao') n += Math.floor(v * 2.2 * dt + Math.random());
       while (n-- > 0) {
         const along = (Math.random() - .35) * 1.1 * scale, foot = pick.gear === 'snowboard' ? 0 : (Math.random() < .5 ? -1 : 1) * .15 * scale, both = run.brake ? (Math.random() < .5 ? -1 : 1) : out;
-        world.puff(run.x - s * along + c * foot, y, -run.d + c * along - s * foot * -1, fx * .55 + both * c * hard * (1.5 + v * .13), .5 + hard * (1 + v * .085), fz * .55, 1, .5 + hard, .45, .75 + hard * .5);
+        world.puff(run.x - s * along + c * foot, y, -run.d + c * along - s * foot * -1, fx * .55 + both * c * hard * (1.5 + v * .13), .5 + hard * (1 + v * .085), fz * .55, 1, .5 + hard, .45, .75 + hard * .5, dye && K.style.trail(dye, clock));
       }
     }
   }
@@ -323,16 +323,16 @@
   }
   // ---------- moto de neve ----------
   // Fica estacionada ao lado de cada casa. Serve para subir, descer e ir até outro lugar marcado; os esquis vão presos atrás
-  const MOTO = { mansao: '#ff5a1f', leo: '#1a1c22', bia: '#8a4fc2', pais: '#2f6b4a', ze: '#d9a93c', cafe: '#2f5d50', acampamento: '#2f7f9a' }, PARK = [6.6, -3.3];
+  const MOTO = { mansao: '#ff5a1f', leo: '#1a1c22', bia: '#8a4fc2', pais: '#2f6b4a', ze: '#d9a93c', cafe: '#2f5d50', acampamento: '#2f7f9a' }, PARK = [6.6, -3.3], bikeColor = id => !id || id === 'mansao' ? wallet.current('moto').color : MOTO[id] || '#ff5a1f';
   let ride = null, parked = null, bike = null;
   function parkMoto(h, id) {
-    bike = K.makeMoto(world.env, MOTO[id]); const [x, z] = PARK, y = world.ground(x, -z); bike.root.position.set(x, y, z); bike.root.rotation.order = 'YXZ'; bike.root.rotation.set(0, .5, 0); bike.root.scale.setScalar(K.moto.size(pick.who)); bike.load(pick.gear, wallet.look(pick.who, pick.gear)); world.scene.add(bike.root);
+    bike = K.makeMoto(world.env, bikeColor(id)); const [x, z] = PARK, y = world.ground(x, -z); bike.root.position.set(x, y, z); bike.root.rotation.order = 'YXZ'; bike.root.rotation.set(0, .5, 0); bike.root.scale.setScalar(K.moto.size(pick.who)); bike.load(pick.gear, wallet.look(pick.who, pick.gear)); world.scene.add(bike.root);
     h.levels[0].things.push([x - .75, z - 1.2, x + .75, z + 1.2, 0]); h.spots.push({ x: x - 1.25, z: z + .3, l: 0, r: 1.9, name: 'Subir na moto', main: true, at: [x, 1.0 + y - h.up, z], free: false, when: c => !c.leg.hurt, do: mount });
   }
   function mount() { const h = home; h.hide(true); if (h.gear) pick.gear = h.gear; parked = h; home = null; startMoto({ x: PARK[0], d: -PARK[1], dir: -.5 }); $('hint').textContent = body.classList.contains('is-touch') ? 'Empurre o controle para a frente para acelerar e para os lados para virar' : '↑ acelera, ↓ freia e dá ré, ← → viram'; $('hint').style.opacity = 1; }
   function startMoto(at) {
-    bike ||= K.makeMoto(world.env, MOTO[spotNow?.id] || '#ff5a1f'); rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; }); world.allAround = true; keys.clear(); touches.clear(); $('pushBtn').hidden = true; $('hud').style.setProperty('--c', K.colors[place.color].hex);
-    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); crew.enter({ world, course, run, mode: 'moto', at: () => ride.s }); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
+    bike ||= K.makeMoto(world.env, bikeColor(spotNow?.id)); rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; }); world.allAround = true; keys.clear(); touches.clear(); $('pushBtn').hidden = true; $('hud').style.setProperty('--c', K.colors[place.color].hex);
+    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') * (wallet.current('moto').top || 1) }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); crew.enter({ world, course, run, mode: 'moto', at: () => ride.s }); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
   }
   // Perto de casa, desmontar volta a andar a pé; longe, calça o equipamento e desce esquiando
   let offButtons = '';
@@ -442,7 +442,7 @@
       while (acc >= 1 / 120) { handle(K.step(course, run, input, 1 / 120)); input.jump = input.trick = false; acc -= 1 / 120; }
       if (run.push && (Math.floor(run.push * 7.5 / 6.283) !== stroke || run.push < .02)) K.sound.push();
       if (run.d > 90) $('hint').style.opacity = 0;
-      K.sound.motion(run.speed, run.heading, run.air <= 0 && !run.down);
+      K.sound.motion(run.speed, run.heading, run.air <= 0 && (!run.down || !!run.fall && run.speed > 1), { edge: run.down ? .8 : K.clamp(lean * 1.15 + (run.heading - run.travel) * .8, -1, 1), brake: run.brake || run.down ? 1 : 0, board: pick.gear === 'snowboard' });
       if (state === 'run' && run.finished && clock > endAt) finish();
       if (state === 'run') hud();
     }
@@ -492,7 +492,7 @@
     canShoot: () => phoneFrom !== 'map' && !!world,
     crew, toast, aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
     snap: rect => { render(); return grab(rect, 640).toDataURL('image/jpeg', .84); },
-    where, mark, changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
+    where, mark, changed: () => { drawOptions(); refresh(); if (bike && spotNow?.id === 'mansao') bike.paint.color.set(bikeColor('mansao')); if (ride) ride.top = K.moto.TOP * prefs.num('esquiar') * (wallet.current('moto').top || 1); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = fresh().body; drawRider(0); } },
     close: () => closePhone(),
   });
   function openPhone(app) {
@@ -646,5 +646,5 @@
     wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
   });
   if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
-  K.debug = { crew, get world() { return world; }, get ride() { return ride; }, goSpot, mark, where, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { who: () => pick.who, redress(g) { pick.gear = g; world.scene.remove(rider.root); rider = K.makeRider(pick.who, g, world.env); world.scene.add(rider.root); run.body = fresh().body; }, crew, get world() { return world; }, get ride() { return ride; }, goSpot, mark, where, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();

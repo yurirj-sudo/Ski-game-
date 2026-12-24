@@ -20,3 +20,13 @@ test('fliperama: os três jogos correm, pontuam e acabam', () => {
     assert.ok(g.over, id + ' acaba'); assert.ok(g.score > 20, id + ' pontua');
   }
 });
+
+test('loja: cada seção tem o item da casa, nomes e preços certos, e o visual soma as peças', () => {
+  global.localStorage ??= { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); } }; require('../js/shop.js'); const K = SKI; K.outfits = { adulto: { jacket: '#111', helmet: '#222', skis: '#333' } };
+  assert.equal(Object.keys(K.items).length, 8); let n = 0;
+  for (const [kind, list] of Object.entries(K.items)) { n += list.length; assert.ok(list.length >= 7, kind); assert.equal(list[0].id, 'padrao'); assert.equal(new Set(list.map(i => i.id)).size, list.length, kind); for (const i of list) { assert.ok(i.name && i.note && i.price >= 0, kind + i.id); for (const b of Object.values(i.bonus || {})) assert.ok(b >= 1 && b <= 1.25); } }
+  assert.ok(n > 70, String(n)); const W = K.wallet; assert.equal(W.take('costas', 'foguete'), 'falta'); W.earn(20000);
+  for (const [k, id] of [['costas', 'foguete'], ['esqui', 'chamas'], ['roupa', 'gelo'], ['capacete', 'viking'], ['oculos', 'ouro']]) assert.equal(W.take(k, id), 'comprou');
+  const l = W.look('adulto', 'esqui'); assert.equal(l.jacket, '#e9f1f7'); assert.equal(l.hat, 'viking'); assert.equal(l.helmet, '#8a8f98'); assert.equal(l.lens, '#ffc61f'); assert.equal(l.back, 'foguete'); assert.equal(l.print[0], 'chamas'); assert.ok(Math.abs(W.bonus('esqui').speed - 1.12 * 1.08) < 1e-9);
+  assert.equal(W.take('esqui', 'padrao'), 'vestiu'); assert.equal(W.look('adulto', 'esqui').print, undefined);
+});

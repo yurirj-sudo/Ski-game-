@@ -68,6 +68,26 @@
     root.innerHTML = `<div class="device" role="dialog" aria-modal="true" aria-label="Celular"><div class="status"><span>${now}</span><b>${K.cash(K.wallet.money)}</b></div><div class="screen ${name}">${html}</div>
       <div class="nav">${name === 'home' ? '' : '<button data-go="home">Início</button>'}<button data-go="fechar">${['map', 'home'].includes(game.context().screen) ? 'Guardar' : 'Voltar a esquiar'}</button></div></div>`;
   }
+  // Figura de cada coisa da loja. Esquis e pranchas usam o mesmo desenho que vai na neve
+  const prints = {}, picture = l => { const [id, a, b] = l.print, base = l.skis || l.board, k = [id, base, a, b].join(); return prints[k] ??= K.style.print(id, base, a, b).image.toDataURL('image/jpeg', .8); };
+  function art(kind, i, who) {
+    const l = i.look || {}, o = { ...K.outfits[who], ...l }, path = (d, f, extra = '') => `<path d="${d}" fill="${f}" ${extra}/>`, dot = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+    const slab = (x, w, c, n) => l.print ? `<clipPath id="k${n}${i.id}"><rect x="${x}" y="2" width="${w}" height="44" rx="${w / 2}"/></clipPath><image href="${picture(l)}" x="${x}" y="2" width="${w}" height="44" preserveAspectRatio="none" clip-path="url(#k${n}${i.id})"/>` : `<rect x="${x}" y="2" width="${w}" height="44" rx="${w / 2}" fill="${c}"/>`;
+    const helmet = c => path('M16 32a16 17 0 0 1 32 0v5q0 3-3 3H19q-3 0-3-3z', c) + '<rect x="17" y="26" width="30" height="11" rx="5" fill="#15181f"/>', lens = c => `<rect x="19" y="27.5" width="26" height="8" rx="4" fill="${c}"/><path d="M23 29.500h7" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>`;
+    if (kind === 'esqui') return slab(21, 9, o.skis, 'a') + slab(34, 9, o.skis, 'b'); if (kind === 'snowboard') return slab(23, 18, l.board || '#2b2350', 'a');
+    if (kind === 'roupa') return path('M23 27h18v19h-7V33h-4v13h-7z', o.pants) + path('M25 13h14l8 14-5 3-3-4v5H25v-5l-3 4-5-3z', o.jacket) + path('M25 13h14l4 7H21z', o.yoke) + path('M26 10a6 7 0 0 1 12 0v2H26z', o.helmet);
+    if (kind === 'oculos') return path('M5 20h54v8H5z', '#15181f') + '<rect x="11" y="12" width="42" height="24" rx="11" fill="#15181f"/>' + `<rect x="14.5" y="15.5" width="35" height="17" rx="8" fill="${l.lens || '#2b5fa8'}"/><path d="M21 20h11" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>`;
+    if (kind === 'capacete') {
+      const c = l.hatColor, t = l.hatTrim, H = { faixa: path('M27 15.500q2-.700 3-.700v11h-3zM34 14.800q2 0 3 .700v10.300h-3z', c), pompom: dot(32, 11, 6, t) + `<rect x="15" y="22" width="34" height="5" rx="2.5" fill="${t}"/>`, gato: path('M17 23l1-15 10 8zM47 23l-1-15-10 8z', c) + path('M20 18l.500-6 5 4zM44 18l-.500-6-5 4z', t), coelho: '<g transform="translate(0 3)">' + `<ellipse cx="25" cy="7" rx="4.5" ry="11" fill="${c}"/><ellipse cx="39" cy="7" rx="4.5" ry="11" fill="${c}"/><ellipse cx="25" cy="7" rx="2" ry="7" fill="${t}"/><ellipse cx="39" cy="7" rx="2" ry="7" fill="${t}"/></g>`, natal: path('M17 24Q22 4 38 4q12 1 14 14-6-5-10-3 4 4 5 9z', c) + `<rect x="14" y="21" width="36" height="6" rx="3" fill="${t}"/>` + dot(52, 19, 4, t), moicano: [0, 1, 2, 3, 4].map(n => path(`M${19 + n * 5} 18l3-${11 + (n === 2 ? 4 : n % 2 * 2)} 3 11z`, n % 2 ? t : c)).join(''), tubarao: path('M24 17Q30 3 41 3q-4 6 0 14z', c), antenas: '<path d="M27 17L22 6M37 17L42 6" stroke="#15181f" stroke-width="2"/>' + dot(22, 5, 3.6, c) + dot(42, 5, 3.6, c), viking: path('M18 25Q6 22 7 6q4 9 13 11zM46 25Q58 22 57 6q-4 9-13 11z', '#efe3c6') + `<rect x="16" y="22" width="32" height="4" fill="${c}"/>`, unicornio: ['#e53935', '#fdd835', '#43a047', '#1e88e5'].map((q, n) => dot(38 + n * 3.4, 17 + n * 4, 4, q)).join('') + path('M27 16l4-15 4 14z', c), coroa: path('M19 19V6l6 6 7-9 7 9 6-6v13z', c) + dot(25, 16, 1.6, '#e0233a') + dot(32, 16, 1.6, '#1f7fe0') + dot(39, 16, 1.6, '#1fae5c') };
+      const front = ['natal', 'pompom', 'coroa', 'viking', 'faixa', 'unicornio'].includes(l.hat); return (front ? '' : H[l.hat] || '') + helmet(o.helmet) + lens('#2b5fa8') + (front ? H[l.hat] : '');
+    }
+    if (kind === 'costas') {
+      const c = l.backColor, t = l.backTrim, wing = d => path(d, c) + `<g transform="translate(64 0) scale(-1 1)">${path(d, c)}</g>`;
+      return ({ mochila: () => `<rect x="19" y="9" width="26" height="35" rx="9" fill="${c}"/>` + path('M19 19q0-12 13-12t13 12z', t) + `<rect x="23" y="27" width="18" height="12" rx="4" fill="${t}"/>`, capa: () => path('M23 6h18l11 36q-6-3-10 1-5-4-10 0-5-4-10 0-4-4-10-1z', c) + path('M23 4h18v5H23z', t), asas: () => wing('M31 18Q24 4 5 5q1 8 6 10-3 0-5-1 2 8 9 9-3 1-5 0 3 7 11 6l10 3z') + `<g stroke="${t}" stroke-width="1.5">` + '<path d="M12 15l14 4M16 23l12 0M52 15l-14 4M48 23H36"/></g>', dragao: () => wing('M31 20Q24 5 13 4 5 12 2 26q6-3 9 1 3-4 8 5 4-6 12 2z') + `<path d="M31 21L13 5M31 21l-20 6M33 21L51 5M33 21l20 6" stroke="${t}" stroke-width="1.6"/>`, foguete: () => [22, 42].map(x => path(`M${x - 6} 35l6 12 6-12z`, '#ff9a1f') + path(`M${x - 3} 35l3 7 3-7z`, '#fff1b8') + `<rect x="${x - 7}" y="13" width="14" height="22" rx="4" fill="#b9c3cf"/>` + path(`M${x - 7} 14q0-11 7-13 7 2 7 13z`, t)).join('') + path('M27 18h10v8H27z', '#22262f'), urso: () => dot(23, 9, 5, c) + dot(41, 9, 5, c) + dot(32, 16, 12, c) + dot(32, 20, 5.5, t) + dot(32, 18, 1.8, '#17181c') + dot(27, 14, 1.5, '#17181c') + dot(37, 14, 1.5, '#17181c') + `<ellipse cx="32" cy="37" rx="13" ry="11" fill="${c}"/><ellipse cx="32" cy="38" rx="7" ry="7" fill="${t}"/>` }[l.back] || (() => path('M25 6h14l9 14-5 3-4-4v25H25V19l-4 4-5-3z', '#c5cfdb')))();
+    }
+    if (kind === 'rastro') { const P = { padrao: ['#ffffff', '#d8e6f5'], gelo: ['#5fd0ff', '#b5ecff'], rosa: ['#ff7ac0', '#ffc2e2'], verde: ['#22ee6a', '#a4ffc2'], roxo: ['#9a4dff', '#d3b0ff'], fogo: ['#ff4a12', '#ffb01f'], arcoiris: ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'], galaxia: ['#2f6bff', '#9a3dff', '#ff4fb8'], ouro: ['#ffc61f', '#fff0a8'] }[i.id]; return Array.from({ length: 17 }, (_, n) => dot(6 + n * 3.1, 40 - (n * 7 % 17) * (1 - n / 24) - n * .5, 7.5 - n * .33, P[n % P.length])).join('') + path('M48 36l14-4 1 2-14 5z', '#15181f'); }
+    return path('M4 37h30l5-4H10q-6 0-6 4z', '#1b1c20') + path('M12 28h16l5-10 8-2 11 9 6 6-6 4H16q-6 0-4-7z', i.color) + path('M9 26q9-5 18 0l-2 4H9z', '#22242b') + path('M33 17l3-9 6 1 3 9z', '#cfe3f2', 'opacity=".8"') + '<path d="M31 17l-5-4M42 35l3 6M36 42h20q5 0 5-4" stroke="#15181f" stroke-width="2.4" fill="none" stroke-linecap="round"/>' + path('M51 26l6 4-6 .500z', '#fff6c9');
+  }
   const show = {
     home() {
       const apps = [['mapa', 'Mapa', '#1467cf'], ['camera', 'Câmera', '#3b4658'], ['galeria', 'Fotos', '#d98a12'], ['ligar', 'Ligar', '#1c8a5a'], ['mensagens', 'Mensagens', '#7a45c9'], ['loja', 'Loja', '#ff5a1f']];
@@ -100,14 +120,13 @@
       // Tocar no campo abre o teclado do próprio aparelho (serve para ditar por voz); o aparelho sobe para não ficar escondido
       f.onfocus = () => { if (matchMedia('(pointer:coarse)').matches) root.classList.add('native'); setTimeout(drawTalk, 60); }; f.onblur = () => { root.classList.remove('native'); setTimeout(() => { if (f.isConnected) { drawKeys(); drawTalk(); } }, 250); };
     },
-    loja() {
-      const names = { esqui: 'Esquis', snowboard: 'Snows', roupa: 'Roupas' }, money = K.wallet.money, on = K.wallet.current(tab).id;
-      const art = i => tab === 'roupa' ? clothes(i.look || {}) : tab === 'esqui' ? `<path d="M15 44V11q0-6 3-6t3 6v33zM27 44V11q0-6 3-6t3 6v33z" fill="${i.look?.skis || K.outfits[game.context().who].skis}"/><path d="M18 40V16M30 40V16" stroke="${i.look?.stripe || '#20242e'}" stroke-width="2"/>` : `<rect x="15" y="3" width="18" height="42" rx="9" fill="${i.look?.board || '#2b2350'}"/><rect x="20" y="9" width="8" height="30" rx="4" fill="${i.look?.boardTop || '#d9742b'}"/>`;
-      const clothes = l => { const o = { ...K.outfits[game.context().who], ...l }; return `<path d="M15 26h18v19h-7V32h-4v13h-7z" fill="${o.pants}"/><path d="M17 14h14l7 12-5 3-2-3v4H17v-4l-2 3-5-3z" fill="${o.jacket}"/><path d="M17 14h14l3 5H14z" fill="${o.yoke}"/><path d="M18 10a6 6 0 0 1 12 0v2H18z" fill="${o.helmet}"/>`; };
-      screen('shop', `<div class="tabs" role="group" aria-label="Seção da loja">${Object.entries(names).map(([id, n]) => `<button data-tab="${id}" aria-pressed="${id === tab}">${n}</button>`).join('')}</div>${K.items[tab].map(i => {
+    loja(keep) {
+      const names = { esqui: 'Esquis', snowboard: 'Snows', roupa: 'Roupas', capacete: 'Capacetes', oculos: 'Óculos', costas: 'Costas', rastro: 'Rastro', moto: 'Moto' }, money = K.wallet.money, on = K.wallet.current(tab).id, old = root.querySelector('.goods'), y = keep && old ? old.scrollTop : 0, x = root.querySelector('.tabs')?.scrollLeft || 0;
+      screen('shop', `<div class="tabs many" role="group" aria-label="Seção da loja">${Object.entries(names).map(([id, n]) => `<button data-tab="${id}" aria-pressed="${id === tab}">${n}</button>`).join('')}</div><div class="goods">${K.items[tab].map(i => {
         const has = K.wallet.owned(tab, i.id), worn = i.id === on;
-        return `<div class="item"><svg viewBox="0 0 48 48" aria-hidden="true">${art(i)}</svg><div><b>${i.name}</b><span>${i.note}</span></div><button class="btn${has ? ' light' : ''}" data-buy="${i.id}" ${worn || (!has && money < i.price) ? 'disabled' : ''}>${worn ? 'Em uso' : has ? 'Usar' : money < i.price ? 'Falta ' + K.cash(i.price - money) : 'Comprar ' + K.cash(i.price)}</button></div>`;
-      }).join('')}`);
+        return `<div class="good${worn ? ' worn' : ''}"><svg viewBox="0 0 64 48" aria-hidden="true">${art(tab, i, game.context().who)}</svg><b>${i.name}</b><span>${i.note}</span><button class="btn${has ? ' light' : ''}" data-buy="${i.id}" aria-label="${i.name}: ${worn ? 'em uso' : has ? 'usar' : K.cash(i.price)}" ${worn || (!has && money < i.price) ? 'disabled' : ''}>${worn ? 'Em uso' : has ? 'Usar' : K.cash(i.price)}</button></div>`;
+      }).join('')}</div>`);
+      root.querySelector('.goods').scrollTop = y; const T = root.querySelector('.tabs'), b = T.querySelector('[aria-pressed=true]'); T.scrollLeft = x; if (b.offsetLeft - T.offsetLeft < x || b.offsetLeft - T.offsetLeft + b.offsetWidth > x + T.clientWidth) T.scrollLeft = b.offsetLeft - T.offsetLeft - 40;
     },
   };
   function aim(angle) {
@@ -150,7 +169,7 @@
     else if (d.chat) { hush(); chat = d.chat; show.conversa(); } else if (d.send) send(d.send); else if (d.key) press(d.key);
     else if (d.call) dial(d.call); else if (d.say) call.say(+d.say);
     else if (d.tab) { tab = d.tab; show.loja(); }
-    else if (d.buy) { const r = K.wallet.take(tab, d.buy); if (r === 'falta') return; K.sound[r === 'comprou' ? 'cash' : 'gate'](); game.changed(); show.loja(); }
+    else if (d.buy) { const r = K.wallet.take(tab, d.buy); if (r === 'falta') return; K.sound[r === 'comprou' ? 'cash' : 'gate'](); game.changed(); show.loja(true); }
     else if (d.photo) big(`<img src="${photos[+d.photo]}" alt="Foto da descida">`, `<button class="btn light" data-del="${d.photo}">Apagar</button>`);
     else if (d.del) { photos.splice(+d.del, 1); K.store.set('fotos', photos); show.galeria(); }
     else if (d.video) play(videos[+d.video]);

@@ -35,6 +35,7 @@ A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa 
 - `js/scene.js`: visual 3D (three.js 0.160, em `js/three.min.js`).
 - `js/rescue.js`: resgate, ambulância, hospital e posturas das pessoas.
 - `js/build.js`: kit de construção das casas (paredes, vidros, escadas, texturas); `js/furniture.js`: móveis e o que dá para fazer com eles; `js/houses.js`: a planta de cada casa.
+- `js/style.js`: desenhos dos esquis e pranchas, capacetes, coisas nas costas e cor do rastro (os itens estão em `js/shop.js`).
 - `js/friends.js`: quem mora na montanha. `js/pool.js`: sinuca (física em `sim`, partida em `play`). `js/pingpong.js`: ping-pong (bola e regras em `sim`, partida em `play`). `js/arcade.js`: os três jogos do fliperama.
 - `js/village.js`: vilas em volta da lojinha, do café e da casa dos pais. `js/chat.js`: respostas das mensagens. `js/crew.js`: Léo e Bia esquiando junto.
 - `js/spots.js`: lugares que dá para marcar no mapa, com a trilha de cada um. `js/moto.js`: moto de neve (direção em `drive`, passeio em `rideMoto`). `js/save.js`: nome, configurações e jogo salvo.

@@ -58,9 +58,9 @@
     const skis = [-1, 1].map(s => { const k = new T.Group(); k.position.set(s * .49, 0, -.82); g.add(k); poly(k, [[-.5, .035], [.42, .035], [.6, .1], [.68, .22], [.65, .235], [.55, .135], [.4, .075], [-.5, .075]], .15, paint, 0, .012); poly(k, [[-.4, .015], [.35, .015], [.35, .04], [-.4, .04]], .03, steel, 0, .004); rod(k, [0, .2, -.5], [0, .09, -.2], .012, black); rod(k, [0, .07, 0], [0, .34, .05], .028, black); rod(g, [s * .49, .32, -.77], [s * .2, .42, -.6], .018, steel); rod(g, [s * .49, .3, -.79], [s * .2, .32, -.9], .018, steel); rod(g, [s * .47, .33, -.76], [s * .22, .62, -.62], .03, black); rod(g, [s * .45, .36, -.75], [s * .3, .53, -.67], .042, paint); return k; });
     // Equipamento preso atrás do banco
     const cargo = new T.Group(); cargo.position.set(0, .66, 1.05); g.add(cargo);
-    const load = (gear, L) => { cargo.clear(); if (gear === 'snowboard') { const b = K.carry.board(shine, black, L.board || '#3b2a7a', L.boardTop || '#ff7a2f'); b.position.set(.7, .03, .1); b.rotation.set(0, 0, Math.PI / 2); cargo.add(b); } else for (const e of [-.06, .06]) { const b = K.carry.ski(shine, black, L.skis || '#d8dce2', L.stripe || '#20242e', 1.6); b.position.set(.8, .03, .1 + e); b.rotation.set(0, 0, Math.PI / 2); cargo.add(b); } };
+    const load = (gear, L) => { cargo.clear(); if (gear === 'snowboard') { const b = K.carry.board(shine, black, L.board || '#3b2a7a', L.boardTop || '#ff7a2f', L.print); b.position.set(.7, .03, .1); b.rotation.set(0, 0, Math.PI / 2); cargo.add(b); } else for (const e of [-.06, .06]) { const b = K.carry.ski(shine, black, L.skis || '#d8dce2', L.stripe || '#20242e', 1.6, L.print); b.position.set(.8, .03, .1 + e); b.rotation.set(0, 0, Math.PI / 2); cargo.add(b); } };
     if (kit) load(...kit);
-    return { root, g, bars, skis, spin, load, steer(v) { bars.rotation.y = -v * .42; skis.forEach(k => { k.rotation.y = -v * .42; }); } };
+    return { root, g, bars, skis, spin, load, paint, steer(v) { bars.rotation.y = -v * .42; skis.forEach(k => { k.rotation.y = -v * .42; }); } };
   };
 
   // Passeio: posição, corpo de quem pilota, câmera, neve e motor
@@ -82,12 +82,12 @@
       if (snap) cam.copy(goal); cam.x += (goal.x - cam.x) * e(9); cam.z += (goal.z - cam.z) * e(9); cam.y += (goal.y - cam.y) * e(6); cam.y = Math.max(cam.y, G(cam.x, -cam.z) + .8); look.set(p.x + Math.sin(yaw) * 5, p.y + 1.1 + Math.sin(pitch) * 3, p.z - Math.cos(yaw) * 5); c.position.copy(cam); c.up.set(0, 1, 0); c.lookAt(look); c.near = .2; c.fov = (c.aspect < .8 ? 68 : 56) + Math.min(12, Math.abs(s.speed) * .5); c.updateProjectionMatrix();
     }
     return {
-      s, hero, moto,
+      set top(v) { top = v; }, s, hero, moto,
       step(dt, input, c, snap) {
         clock += dt; s.gas = input.gas; const ev = snap ? [] : drive(course, s, input, dt, top); for (const e of ev) if (e.type === 'bump') { sound.bump(e.speed / 20); world.puff(s.x, G(s.x, s.d) + .3, -s.d, 0, 1.6, 0, 26, 2.4, .5, 1); } else if (e.type === 'land') { sound.bump(.6); world.puff(s.x, G(s.x, s.d), -s.d, 0, 1, 0, 34, 2.4, .6, 1.1); } else sound.jump();
         place(dt, snap); moto.steer(s.wheel); moto.spin(s.speed * dt); pose(); sound.motor(Math.abs(s.speed) / TOP, input.gas > 0 ? input.gas : 0);
         const down = s.air <= 0 && Math.abs(s.speed) > 1, cs = Math.cos(s.dir), sn = Math.sin(s.dir); world.track('moto' + name, s.x, s.d, .2 * size, down); for (const q of [-1, 1]) world.track('moto' + name + q, s.x + q * .49 * size * cs + sn * .8, s.d - q * .49 * size * sn + cs * .8, .05, down);
-        puff += down ? Math.abs(s.speed) * dt * 2.4 : 0; while (puff > 1) { puff--; const b = 1.4 * size; world.puff(s.x - sn * b + (Math.random() - .5) * .4, G(s.x, s.d) + .1, -s.d + cs * b, -sn * s.speed * .12, .9 + s.speed * .05, cs * s.speed * .12, 1, .7, .5, .9); }
+        puff += down ? Math.abs(s.speed) * dt * 2.4 : 0; while (puff > 1) { puff--; const b = 1.4 * size; world.puff(s.x - sn * b + (Math.random() - .5) * .4, G(s.x, s.d) + .1, -s.d + cs * b, -sn * s.speed * .12, .9 + s.speed * .05, cs * s.speed * .12, 1, .7, .5, .9, quiet ? null : K.style.trail(K.wallet.current('rastro').id, clock)); }
         if (c) camera(c, dt, snap); return ev;
       },
       // Desmonta: a moto fica parada onde está

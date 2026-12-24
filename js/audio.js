@@ -1,14 +1,13 @@
 // Sons sintetizados na hora (sem arquivos): vento, esqui na neve, bandeiras, tombo e chegada.
 (() => {
-  let hiss, ctx, master, wind, windFilter, carve, muted = false, level = 1;
+  let hiss, ctx, master, muted = false, level = 1;
   function start() {
     if (ctx) { ctx.resume(); return; }
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
     ctx = new A(); master = ctx.createGain(); master.gain.value = muted ? 0 : .8 * level; master.connect(ctx.destination);
     const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    hiss = b; const loop = (type, f, q) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(master); s.start(); return [g, fl]; };
-    [wind, windFilter] = loop('bandpass', 400, .7); [carve] = loop('highpass', 2600, .5);
+    hiss = b; const snowOut = ctx.createGain(); snowOut.gain.value = 1.35; snowOut.connect(master); snow = makeSnow(ctx, snowOut);
   }
   // Motor da moto: duas ondas graves que sobem com a velocidade. gas < 0 desliga
   let motorOn = null;
@@ -18,10 +17,37 @@
     const t = ctx.currentTime, hz = 46 + speed * 92 + gas * 16; motorOn.a.frequency.setTargetAtTime(hz, t, .12); motorOn.b.frequency.setTargetAtTime(hz * .5, t, .12); motorOn.f.frequency.setTargetAtTime(260 + speed * 900 + gas * 380, t, .1); motorOn.g.gain.setTargetAtTime(.055 + speed * .05 + gas * .035, t, .1);
   }
   const ready = () => ctx && ctx.state === 'running';
-  function motion(speed, turn, grounded) {
-    if (!ready()) return; const t = ctx.currentTime, s = Math.min(1, speed / 28);
-    wind.gain.setTargetAtTime(s * s * .34, t, .15); windFilter.frequency.setTargetAtTime(280 + s * 900, t, .15);
-    carve.gain.setTargetAtTime(grounded ? s * (.02 + Math.abs(turn) * .13) : 0, t, .05);
+  // Neve debaixo do esqui, em camadas: base deslizando, borda cortando, raspada da freada e grãos estalando.
+  // Separado do jogo para poder ser ouvido fora dele (OfflineAudioContext)
+  function makeSnow(c, out) {
+    const n = c.sampleRate * 4, buf = c.createBuffer(2, n, c.sampleRate), grit = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      // Ruído rosado, com as pontas emendadas para o laço não estalar
+      const d = buf.getChannelData(ch), g = grit.getChannelData(ch); let a = 0, b = 0, e = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; a = .99765 * a + w * .099; b = .963 * b + w * .2965; e = .57 * e + w * 1.0527; d[i] = (a + b + e + w * .1848) * .16; } for (let i = 0; i < 2000; i++) { const k = i / 2000; d[i] = d[i] * k + d[n - 2000 + i] * (1 - k); }
+      for (let i = 0; i < n * .012; i++) { const p = Math.floor(Math.random() * (n - 900)), len = 60 + Math.random() * 500, v = Math.random() ** 3 * .9; for (let q = 0; q < len; q++) g[p + q] += (Math.random() * 2 - 1) * v * (1 - q / len) ** 2; }
+    }
+    const layer = (src, rate, chain) => { const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner?.(), fs = chain.map(([type, f, q]) => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }); s.buffer = src; s.loop = true; s.loopEnd = (n - 2000) / c.sampleRate; s.playbackRate.value = rate; g.gain.value = 0; [s, ...fs, g, ...(p ? [p] : []), out].reduce((x, y) => (x.connect(y), y)); s.start(0, Math.random() * 2); return { s, g: g.gain, f: fs.map(x => x.frequency), pan: p?.pan }; };
+    const L = { base: layer(buf, 1, [['highpass', 180, .5], ['lowpass', 900, .4]]), brilho: layer(buf, 1.3, [['bandpass', 3800, .6]]), borda: layer(buf, 1.15, [['bandpass', 2200, 1.1], ['highpass', 700, .5]]), raspa: layer(buf, .8, [['bandpass', 900, .8]]), graos: layer(grit, 1, [['highpass', 900, .5], ['lowpass', 7000, .5]]), vento: layer(buf, .7, [['bandpass', 380, .8]]) };
+    // v: 0 a 1. edge: força da borda, 0 a 1. side: -1 esquerda, 1 direita. brake 0 a 1. board: prancha (mais grave)
+    L.set = (t, { speed = 0, edge = 0, side = 0, brake = 0, ground = true, board = false }) => {
+      const v = Math.min(1, speed / 30), r = Math.sqrt(v), on = ground ? 1 : 0, low = board ? .72 : 1, to = (p, x, k = .06) => p.setTargetAtTime(x, t, k), fast = ground ? .05 : .025;
+      to(L.base.g, on * r * (.36 + (board ? .1 : 0)) * (1 - brake * .4), fast); to(L.base.f[1], (420 + v * 1500) * low);
+      to(L.brilho.g, on * v * .17 * (1 - edge * .5), fast); to(L.brilho.f[0], (2600 + v * 2900) * low);
+      to(L.borda.g, on * r * edge ** 1.3 * .62, .045); to(L.borda.f[0], (1300 + v * 1500 + edge * 900) * low); if (L.borda.pan) to(L.borda.pan, side * .45, .08);
+      to(L.raspa.g, on * r * (brake * 1.0 + Math.max(0, edge - .6) * .5), .05); to(L.raspa.f[0], (560 + v * 900) * low);
+      to(L.graos.g, on * Math.min(1, speed / 7) * (.16 + edge * .34 + brake * .3), fast); to(L.graos.s.playbackRate, .55 + v * .9, .1);
+      to(L.vento.g, v * v * .55 * (ground ? 1 : 1.35), .18); to(L.vento.f[0], 260 + v * 620, .18);
+    };
+    return L;
+  }
+  // skid: quanto a borda está cortando a neve
+  let snow = null, was = { edge: 0, side: 0, ground: true, air: 0 };
+  function motion(speed, turn, grounded, more = {}) {
+    if (!ready()) return; const edge = Math.min(1, Math.abs(more.edge ?? turn)), side = Math.sign(more.edge ?? turn);
+    snow.set(ctx.currentTime, { speed, edge, side, brake: more.brake || 0, ground: grounded, board: more.board }); if (speed < .5) { was.ground = grounded; return; }
+    // Troca de borda: um "fush" curto. Sair do chão cala a neve; pousar dá uma pancada fofa
+    if (grounded && edge > .28 && side !== was.side) { if (speed > 6) burst(1500, .26, .05 + Math.min(.16, speed * .005), 0, 3200, .7); was.side = side; }
+    if (!grounded && was.ground) was.air = ctx.currentTime; if (grounded && !was.ground) { const h = Math.min(1, (ctx.currentTime - was.air) / 1.1); if (h > .12) { tone(120, 0, .2, 'sine', .12 + h * .26, 42); burst(700, .28 + h * .3, .12 + h * .26, 0, 260, .5, 'lowpass'); burst(3000, .2 + h * .25, .04 + h * .1, .02, 1400); } } was.ground = grounded;
   }
   // Sopro curto de ruído filtrado: água, neve, tecido
   function burst(f, len = .3, vol = .2, at = 0, to = f, q = .8, type = 'bandpass') {
@@ -43,7 +69,7 @@
   SKI.sound = {
     pop: () => tone(520, 0, .09, 'sine', .12, 880), ping: () => { tone(1175, 0, .16, 'sine', .14); tone(1568, .11, .28, 'sine', .14); }, key: () => tone(1700, 0, .02, 'square', .02, 1300),
     party, splash: (v = 1) => { burst(900, .5 * v, .3 * v, 0, 320); burst(2600, .35, .13 * v, .05, 900); }, stroke: () => burst(760, .32, .09, 0, 380),
-    start, motion, motor,
+    start, motion, motor, makeSnow,
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),
     count: go => tone(go ? 1046 : 523, 0, go ? .5 : .18, 'square', .12), jump: () => tone(300, 0, .25, 'sine', .2, 620),
     bonus: () => [784, 988, 1318].forEach((f, i) => tone(f, i * .07)), crash: () => { tone(150, 0, .4, 'sawtooth', .28, 40); tone(90, .05, .4, 'sine', .4, 35); },

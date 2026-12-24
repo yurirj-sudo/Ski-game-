@@ -343,12 +343,12 @@
     const planks = [], k = u;
     if (board) {
       const g = new T.Group(); body.add(g); g.scale.setScalar(k);
-      mesh(plank(1.52, .148, .125, true), hard(outfit.board || '#2b2350', .22), 0, .022, 0, g); mesh(plank(1.1, .07, .05, true), hard(outfit.boardTop || '#d9742b', .3), 0, .027, 0, g);
+      mesh(plank(1.52, .148, .125, true), hard(outfit.board || '#2b2350', .22), 0, .022, 0, g); if (outfit.print && SKI.style) g.add(SKI.style.decal(hard, SKI.style.print(outfit.print[0], outfit.board, outfit.print[1], outfit.print[2]), 1.1, .22, .0315)); else mesh(plank(1.1, .07, .05, true), hard(outfit.boardTop || '#d9742b', .3), 0, .027, 0, g);
       for (const s of [-1, 1]) { mesh(box(.27, .03, .12), boot, 0, .045, s * .27, g); mesh(box(.02, .17, .11), boot, -.12, .13, s * .27, g).rotation.z = .2; }
       planks.push(g);
     } else if (gear) for (const s of [-1, 1]) {
       const g = new T.Group(); body.add(g); g.scale.setScalar(k);
-      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g); mesh(box(.034, .006, .95), hard(outfit.stripe || '#20242e', .3), 0, .031, -.18, g);
+      mesh(plank(1.68, .052, .035, false), hard(outfit.skis, .2), 0, .02, -.1, g); if (outfit.print && SKI.style) g.add(SKI.style.decal(hard, SKI.style.print(outfit.print[0], outfit.skis, outfit.print[1], outfit.print[2]), 1.3, .062, .0295, -.05)); else mesh(box(.034, .006, .95), hard(outfit.stripe || '#20242e', .3), 0, .031, -.18, g);
       mesh(box(.06, .035, .08), boot, 0, .045, -.17, g); mesh(box(.06, .045, .09), boot, 0, .05, .16, g);
       planks.push(g);
     }
@@ -372,12 +372,14 @@
       mesh(new T.SphereGeometry(.13, 22, 8, FRONT - 1.1, 2.2, 1.3, .5), dark, 0, -.012, -.012, g).scale.set(.95, 1.12, 1.07);
       mesh(new T.SphereGeometry(.1345, 22, 8, FRONT - .96, 1.92, 1.35, .4), hard(outfit.lens || (kid ? '#d67a1a' : '#2b5fa8'), .06, .85), 0, -.012, -.013, g).scale.set(.95, 1.12, 1.07);
       const strap = mesh(new T.TorusGeometry(.139, .011, 6, 30), dark, 0, .012, .004, g); strap.rotation.x = Math.PI / 2; strap.scale.set(.95, 1.12, 1.4);
+      if (outfit.hat) SKI.style?.hat(g, outfit, { hard, soft, mesh });
     } else if (helmet) { // gorro
       const g = new T.Group(); head.add(g); g.position.set(0, chin + tall * .69 - J.head.y, (nose + backZ) / 2 + .012 - J.head.z); g.scale.setScalar((B.head[1][0] - B.head[0][0]) / .1766 * .93);
       mesh(new T.SphereGeometry(.118, 22, 12, 0, 6.3, 0, 1.5), soft(outfit.helmet), 0, 0, 0, g).scale.set(.9, 1.1, 1.08); const cuff = mesh(new T.TorusGeometry(.112, .02, 8, 26), soft(outfit.helmet), 0, .012, 0, g); cuff.rotation.x = Math.PI / 2; cuff.scale.set(.9, 1.08, 1.5);
     }
     const spine = new T.Group(); body.add(spine);
-    if (!kid && pack) {
+    let flow = null; if (outfit.back && SKI.style && gear) flow = SKI.style.back(spine, outfit, { hard, soft, mesh, dark, k: kid ? u * .92 : 1, at: [0, (J.neck.y - J.chest.y) * .42, .155 * (kid ? u : 1) - J.chest.z] });
+    else if (!kid && pack) {
       const cover = soft('#394150'), top = J.neck.y - J.chest.y, bz = .155 - J.chest.z, main = mesh(new T.CapsuleGeometry(.125, .17, 8, 18), cover, 0, top * .42, bz, spine); main.scale.set(1.05, 1, .62);
       mesh(new T.SphereGeometry(.125, 16, 8, 0, 6.3, 0, 1.6), dark, 0, top * .42 + .11, bz, spine).scale.set(1.09, .75, .7); for (const x of [-.055, .055]) mesh(box(.018, .25, .01), dark, x, top * .4, bz + .078, spine);
     }
@@ -467,7 +469,7 @@
       body.position.copy(waist).sub(tmp.copy(waist).applyEuler(body.rotation)); body.position.y -= .67 * u * SKI.smooth(0, .3, g);
     }
     update(pose, 1, 0);
-    return { tumble, root, body, update, solve, S, turnTo, u, planks, poles, boots, bone, figure, head, LEG, sole: .094 * u };
+    return { flow, tumble, root, body, update, solve, S, turnTo, u, planks, poles, boots, bone, figure, head, LEG, sole: .094 * u };
   }
 
   // ---------- mundo de uma pista ----------
@@ -607,19 +609,20 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
     // Neve levantada pelo esqui (nuvem de pó + grãos) e neve caindo. d = tamanho, opacidade, tipo
     const cloud = (n) => {
       const g = new T.BufferGeometry(), a = new Float32Array(n * 3).fill(-9999), d = new Float32Array(n * 3);
-      g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('d', new T.BufferAttribute(d, 3));
+      g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('d', new T.BufferAttribute(d, 3)); const q = new Float32Array(n * 3).fill(1); g.setAttribute('q', new T.BufferAttribute(q, 3));
       const lit = new T.Color('#ffffff').lerp(new T.Color(look.sun), .25).lerp(new T.Color(look.ambient), .3);
       const o = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { noise: { value: noiseTexture }, c: { value: lit }, h: { value: 500 } },
-        vertexShader: 'attribute vec3 d;varying vec3 v;uniform float h;void main(){vec4 m=modelViewMatrix*vec4(position,1.);float z=-m.z;v=d;v.y*=d.z<1.?smoothstep(.5,3.2,z):smoothstep(.4,1.2,z);gl_Position=projectionMatrix*m;gl_PointSize=clamp(d.x*h*projectionMatrix[1][1]/max(z,.1),1.,320.);}',
-        fragmentShader: 'varying vec3 v;uniform sampler2D noise;uniform vec3 c;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;if(r>1.||v.y<.004)discard;float k;if(v.z<1.){float n=texture2D(noise,p*.42+v.z).r*.6+texture2D(noise,p*1.3+v.z*3.).r*.4;k=smoothstep(1.,.1,r+(n-.5)*1.5)*smoothstep(1.,.75,r);}else k=smoothstep(1.,.2,r);gl_FragColor=vec4(c*(.82+.2*(-p.y+.5)),k*v.y);\n#include <colorspace_fragment>\n}' }));
-      o.frustumCulled = false; scene.add(o); return { a, d, g, u: o.material.uniforms };
+        vertexShader: 'attribute vec3 d,q;varying vec3 v,w;uniform float h;void main(){w=q;vec4 m=modelViewMatrix*vec4(position,1.);float z=-m.z;v=d;v.y*=d.z<1.?smoothstep(.5,3.2,z):smoothstep(.4,1.2,z);gl_Position=projectionMatrix*m;gl_PointSize=clamp(d.x*h*projectionMatrix[1][1]/max(z,.1),1.,320.);}',
+        fragmentShader: 'varying vec3 v,w;uniform sampler2D noise;uniform vec3 c;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;if(r>1.||v.y<.004)discard;float k;if(v.z<1.){float n=texture2D(noise,p*.42+v.z).r*.6+texture2D(noise,p*1.3+v.z*3.).r*.4;k=smoothstep(1.,.1,r+(n-.5)*1.5)*smoothstep(1.,.75,r);}else k=smoothstep(1.,.2,r);gl_FragColor=vec4(c*w*(.82+.2*(-p.y+.5)),k*v.y);\n#include <colorspace_fragment>\n}' }));
+      o.frustumCulled = false; scene.add(o); return { a, d, q, g, u: o.material.uniforms };
     };
-    const SPRAY = 620, spray = cloud(SPRAY), vel = new Float32Array(SPRAY * 6); let sprayAt = 0; // vx vy vz vida duração tamanho
+    const SPRAY = 620, spray = cloud(SPRAY), vel = new Float32Array(SPRAY * 6); let sprayAt = 0, recolor = false; // vx vy vz vida duração tamanho
     // kind 0: pó fino que cresce e flutua. kind 1: grãos que caem
-    function puff(x, y, z, vx, vy, vz, n = 1, spread = 1, dust = .4, size = 1) {
+    function puff(x, y, z, vx, vy, vz, n = 1, spread = 1, dust = .4, size = 1, tint = null) {
       while (n-- > 0) {
         const i = sprayAt; sprayAt = (sprayAt + 1) % SPRAY; const r = () => (Math.random() - .5) * spread, powder = Math.random() < dust, k = powder ? .55 : 1 + Math.random() * .4, life = powder ? .55 + Math.random() * .75 : .3 + Math.random() * .5;
         spray.a.set([x + r() * .35, y + .04, z + r() * .35], i * 3); vel.set([vx * k + r() * 1.6, (vy + Math.random() * spread * .8) * k, vz * k + r() * 1.6, life, life, (powder ? .4 + Math.random() * .5 : .025 + Math.random() * .045) * size], i * 6);
+        if (tint) spray.q.set([tint.r, tint.g, tint.b], i * 3); else spray.q.fill(1, i * 3, i * 3 + 3); recolor = true;
         spray.d[i * 3 + 2] = powder ? Math.random() * .98 : 1;
       }
     }
@@ -649,7 +652,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
         spray.d[p] = vel[v + 5] * (powder ? .5 + age * 2.1 : 1); spray.d[p + 1] = powder ? .66 * Math.min(1, age * 9) * (1 - age) : .95 * (1 - age * age);
         if (vel[v + 3] <= 0) { spray.a[p + 1] = -9999; spray.d[p + 1] = 0; }
       }
-      spray.g.attributes.position.needsUpdate = spray.g.attributes.d.needsUpdate = true;
+      if (recolor) { spray.g.attributes.q.needsUpdate = true; recolor = false; } spray.g.attributes.position.needsUpdate = spray.g.attributes.d.needsUpdate = true;
       if (flakes) {
         const wrap = (v, c, s) => c + ((v - c) % s + s * 1.5) % s - s / 2;
         for (let i = 0; i < look.flakes; i++) {
