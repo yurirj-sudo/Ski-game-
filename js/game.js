@@ -71,8 +71,8 @@
     try { setupView(); } catch { return; }
     if (loaded !== place.id) { world?.dispose(); course = K.makeCourse(place); world = null; }
     // Mundo novo a cada descida: bandeiras e marcas na neve voltam ao começo
-    world?.dispose(); world = K.makeWorld(course); loaded = place.id;
-    rider = K.makeRider(pick.who, pick.gear); world.scene.add(rider.root);
+    world?.dispose(); world = K.makeWorld(course, renderer); loaded = place.id;
+    rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root);
   }
 
   const input = { steer: 0, brake: false, jump: false }, keys = new Set(), touches = new Map();
@@ -118,8 +118,8 @@
       if (e.type === 'gate') { K.sound.gate(); world.markGate(e.gate.index, true); }
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
-      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 22, 2); if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
-      else if (e.type === 'crash') { K.sound.crash(); shake = .5; spin = 0; world.puff(run.x, y + .4, -run.d, 0, 3, 0, 70, 5); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : 'Tombo!'); }
+      else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
+      else if (e.type === 'crash') { K.sound.crash(); shake = .5; spin = 0; world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : 'Tombo!'); }
       else if (e.type === 'finish') { K.sound.finish(); endAt = clock + 2; }
     }
   }
@@ -144,8 +144,16 @@
     const ground = run.air <= 0 && !run.down && run.speed > 1, scale = r.scale.x, c = Math.cos(run.heading), s = Math.sin(run.heading);
     if (pick.gear === 'snowboard') world.track('b', run.x, run.d, .13 * scale + Math.abs(t) * .05, ground);
     else for (const k of [-1, 1]) world.track(k, run.x + k * .15 * scale * c, run.d - k * .15 * scale * s, .06, ground);
-    const skid = Math.abs(run.heading - run.travel) + Math.abs(run.heading) * .35 + (run.brake ? .9 : 0);
-    if (ground && Math.random() < skid * run.speed * dt * 5) world.puff(run.x, y, -run.d, Math.sin(run.travel) * run.speed * .5 + Math.sign(run.heading) * 2.5, 1.6, -run.speed * .45, 6, 1.2);
+    // Neve voando: rastro de pó na velocidade e leque para fora da curva quando a borda corta a neve
+    if (ground) {
+      const slip = Math.abs(run.heading - run.travel) + Math.abs(run.heading) * .4 + (run.brake ? 1 : 0), out = -Math.sign(run.heading || 1), v = run.speed;
+      const fx = Math.sin(run.travel) * v, fz = -Math.cos(run.travel) * v, count = (v * .9 + slip * v * 9) * dt; let n = Math.floor(count + Math.random());
+      const hard = Math.min(1, slip * 1.4);
+      while (n-- > 0) {
+        const along = (Math.random() - .35) * 1.1 * scale, foot = pick.gear === 'snowboard' ? 0 : (Math.random() < .5 ? -1 : 1) * .15 * scale, both = run.brake ? (Math.random() < .5 ? -1 : 1) : out;
+        world.puff(run.x - s * along + c * foot, y, -run.d + c * along - s * foot * -1, fx * .55 + both * c * hard * (1.5 + v * .13), .5 + hard * (1 + v * .085), fz * .55, 1, .5 + hard, .45, .75 + hard * .5);
+      }
+    }
   }
 
   function step(dt) {

@@ -63,9 +63,10 @@ h2{font:700 21px/1.1 var(--head)}
 .touch{display:none;position:absolute;bottom:20px;pointer-events:auto;width:92px;height:92px;border-radius:50%;border:3px solid #fff;background:rgba(16,32,58,.55);color:#fff;font:700 24px var(--head);touch-action:none}
 #touchJump{right:16px}#touchBrake{left:16px}
 .is-touch .touch{display:block}
-.is-touch #speed{bottom:124px;left:20px}
+.is-touch #speed{bottom:auto;top:118px;left:20px}
+.is-touch #speed span{margin:0}
 .is-touch #speed b{font-size:44px}
-.is-touch #hint{bottom:auto;top:126px}
+.is-touch #hint{bottom:auto;top:206px}
 [data-screen=lift] #about{visibility:hidden}
 #corner{position:fixed;top:14px;right:14px;display:flex;gap:8px;z-index:3}
 .btn{min-height:46px;padding:8px 20px;border:0;border-radius:10px;background:var(--signal);color:#1c0a02;font:700 21px/1 var(--head)}

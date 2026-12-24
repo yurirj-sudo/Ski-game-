@@ -32,7 +32,7 @@ SKI.places = [
     seed: 11, version: 2, length: 850, slope: 0.18, waves: 0.3, drop: 0, halfWidth: 18, topSpeed: 16.5, grip: 7, curve: 24,
     gateSpacing: 75, gateHalf: 4.8, obstacles: { snowman: 5, rock: 4 }, ramps: 3, skiers: 2,
     forest: 420, sideRocks: 20, medals: [65, 74, 90],
-    look: { skyTop: '#2a78cf', skyLow: '#d3ebf8', fog: '#dcebf4', sun: '#fff0d2', sunPower: 2.4, sunDir: [-0.75, 0.62, 0.25],
+    look: { clouds: .3, skyTop: '#1d62b5', skyLow: '#b9daf0', fog: '#dcebf4', sun: '#fff0d2', sunPower: 2.4, sunDir: [-0.75, 0.62, 0.25],
       ambient: '#a9c9f0', ground: '#dbe6f2', ambientPower: 1.35, near: 90, far: 330, flakes: 0 },
   },
   {
@@ -41,7 +41,7 @@ SKI.places = [
     seed: 24, version: 2, length: 1120, slope: 0.32, waves: 0.45, drop: 0.18, halfWidth: 14, topSpeed: 21, grip: 7, curve: 36,
     gateSpacing: 72, gateHalf: 4, obstacles: { pine: 14, rock: 7, log: 6 }, ramps: 4, skiers: 3,
     forest: 1300, sideRocks: 30, medals: [68, 77, 93],
-    look: { skyTop: '#3f86c6', skyLow: '#e6eef2', fog: '#d6e4ea', sun: '#ffeccb', sunPower: 2.5, sunDir: [0.8, 0.5, 0.1],
+    look: { clouds: .75, skyTop: '#2b6cae', skyLow: '#c9deec', fog: '#d6e4ea', sun: '#ffeccb', sunPower: 2.5, sunDir: [0.8, 0.5, 0.1],
       ambient: '#a6c4e6', ground: '#d6dfe8', ambientPower: 1.3, near: 80, far: 300, flakes: 0 },
   },
   {
@@ -50,8 +50,8 @@ SKI.places = [
     seed: 37, version: 2, length: 1380, slope: 0.47, waves: 0.55, drop: 0.4, halfWidth: 13, topSpeed: 25.5, grip: 2.9, curve: 38, ice: true,
     gateSpacing: 80, gateHalf: 3.8, obstacles: { rock: 18, pine: 8, log: 4 }, ramps: 5, skiers: 4,
     forest: 600, sideRocks: 90, medals: [69, 79, 97],
-    look: { skyTop: '#46578f', skyLow: '#ffbf94', fog: '#ecc7bd', sun: '#ffb27a', sunPower: 2.8, sunDir: [-0.85, 0.36, 0.2],
-      ambient: '#a5a8e0', ground: '#d8c5d6', ambientPower: 1.45, near: 80, far: 310, flakes: 0 },
+    look: { clouds: .7, skyTop: '#3c5f9c', skyLow: '#f3c79c', fog: '#dcc8c2', sun: '#ffbe85', sunPower: 2.9, sunDir: [-0.85, 0.36, 0.2],
+      ambient: '#93a9dc', ground: '#c9bfd0', ambientPower: 1.15, near: 80, far: 310, flakes: 0 },
   },
   {
     id: 'preta-1', color: 'preta', lift: 'Teleférico muito difícil', note: 'Do alto do pico: paredões quase sem fim, estreita e nevando.',
@@ -59,7 +59,7 @@ SKI.places = [
     seed: 53, version: 2, length: 1650, slope: 0.63, waves: 0.55, drop: 0.65, halfWidth: 11.5, topSpeed: 30, grip: 3.6, curve: 28, ice: true,
     gateSpacing: 94, gateHalf: 3.6, obstacles: { rock: 30, log: 6 }, ramps: 6, skiers: 4,
     forest: 260, sideRocks: 240, medals: [70, 82, 102],
-    look: { skyTop: '#33486f', skyLow: '#9fb2cb', fog: '#a9bace', sun: '#e6ecff', sunPower: 1.9, sunDir: [0.6, 0.6, -0.1],
+    look: { clouds: 1.15, haze: 1.15, skyTop: '#4d6384', skyLow: '#a9b9cd', fog: '#a9bace', sun: '#e6ecff', sunPower: 1.9, sunDir: [0.6, 0.6, -0.1],
       ambient: '#8fa6d4', ground: '#93a3c0', ambientPower: 1.3, near: 45, far: 220, flakes: 700 },
   },
 ];

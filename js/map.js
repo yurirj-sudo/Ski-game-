@@ -63,7 +63,7 @@
       : `<path d="M${x - 17} ${y + 3}h31l5-4M${x - 14} ${y - 1}h31l5-4" stroke="${kid ? '#0f86b8' : '#ff5a1f'}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
     const hy = hip[1] - 24 - head;
     return `<g transform="scale(${s * 1.25})">${kit}${legs}<path d="M0 ${hip[1]}v-17" stroke="${j}" stroke-width="14" stroke-linecap="round"/><path d="M1 ${hip[1] - 16}l9 9 7-3" stroke="${j}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cy="${hy}" r="${head}" fill="#c98d66"/><path d="M${-head - .5} ${hy - 1}a${head + .5} ${head + .5} 0 0 1 ${head * 2 + 1} 0z" fill="${kid ? '#e2323f' : '#f4f6fa'}" stroke="#20242e" stroke-width=".8"/><path d="M1 ${hy + 1}h${head - 1}" stroke="#23407c" stroke-width="4"/>${kid ? `<circle cy="${hy - head - 2}" r="3.2" fill="#fff"/>` : ''}</g>`;
+      <circle cy="${hy}" r="${head}" fill="#c98d66"/><path d="M${-head - .5} ${hy - 1}a${head + .5} ${head + .5} 0 0 1 ${head * 2 + 1} 0z" fill="${kid ? '#e2323f' : '#f4f6fa'}" stroke="#20242e" stroke-width=".8"/><path d="M1 ${hy + 1}h${head - 1}" stroke="#23407c" stroke-width="4"/></g>`;
   }
 
   svg.innerHTML = `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d9fe0"/><stop offset="1" stop-color="#d6ecfa"/></linearGradient></defs>
