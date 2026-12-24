@@ -1,6 +1,6 @@
 // Tombo feio: pessoas param para ajudar, a ambulância leva o jogador e ele passa pelo hospital
-// e se recupera na mansão (js/mansion.js).
-// Tudo é encenação: quem pula ou assiste até o fim volta para a pista inteiro.
+// e segue para casa (js/home.js).
+// Tudo é encenação: quem pula chega em casa recuperado; quem assiste até o fim chega de gesso e descansa.
 (() => {
   const T = THREE, K = SKI, V = (x, y, z) => new T.Vector3(x, y, z), { clamp, smooth } = K, mix = (a, b, t) => a + (b - a) * t;
   const mat = (color, roughness = .7, metalness = 0, more = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...more });
@@ -26,7 +26,7 @@
 
   // ---------- posturas ----------
   const hang = (S, i, s, x, y, z) => S.hand[i].set(s * x, y, z);
-  function base(r) { const S = r.S; S.free = false; S.bend.identity(); S.look.identity(); r.turnTo(S.q, 0); r.poles?.forEach(p => p.visible = false); return S; }
+  function base(r) { const S = r.S; S.free = false; S.bend.identity(); S.look.identity(); r.turnTo(S.q, 0); r.poles?.forEach(p => { if (p.parent === r.body) p.visible = false; }); return S; }
   // Passada tirada do deslocamento real: o pé fica cravado no chão enquanto o corpo passa por cima, sem patinar
   function gait(r, t) {
     const p = r.root.position, g = r.gait ||= { x: p.x, y: p.y, z: p.z, t, phase: Math.random(), v: 0 }, dt = t - g.t; if (dt <= 0) return g;
@@ -292,7 +292,7 @@
     const doctor = K.makeRider('adulto', null, null, people.medico, { lite: true, helmet: null, pack: false }); scene.add(doctor.root); doctor.root.position.set(1.12, 0, -.35); const clip = add(doctor.body, soft(.24, .015, .32, .006), wood, 0, 1.13, -.37, .5);
     const friend = K.makeRider('adulto', null, null, people.amigo, { lite: true, helmet: null, pack: false }); scene.add(friend.root); friend.root.position.set(-1.02, 0, -.15); friend.root.rotation.y = -1.45; add(scene, soft(.46, .06, .46, .02), wood, -1.06, .43, -.15); for (const s of [-1, 1]) for (const z of [-1, 1]) add(scene, tube(.018, .42), steel, -1.06 + s * .19, .21, -.15 + z * .19);
     let beep = 0; const foot = V(0, 0, 0);
-    return { scene, camera: cam, length: 11, caption: t => t < 4 ? 'No hospital, a radiografia confirma: perna quebrada.' : t < 7.8 ? 'Gesso colocado. Nada de esqui por seis semanas.' : 'Alta! O descanso continua em casa.', update(t, dt, aspect) {
+    return { scene, camera: cam, length: 11, caption: t => t < 4 ? 'No hospital, a radiografia confirma: perna quebrada.' : t < 7.8 ? 'Gesso colocado. Nada de esqui por seis semanas.' : 'Alta! Agora é se recuperar na sua mansão.', update(t, dt, aspect) {
       screen.draw(t); if (t > beep) { beep = t + 1; K.sound.beep(); }
       lie(hero, t, { raise, up: .3 }); wrap(); foot.copy(hero.bone.footR.position).lerp(hero.bone.shinR.position, .3).multiplyScalar(k).add(hero.root.position); sling.position.copy(foot); rope.position.set(foot.x, (foot.y + 2.08) / 2 + .05, foot.z); rope.scale.y = 2.08 - foot.y - .1;
       doctor.root.rotation.y = mix(1.35, 1.15, smooth(3, 5, t)); stand(doctor, t, { arms: 'prancheta', look: Math.sin(t * .8) * .25, nod: .28 }); sit(friend, t, { seat: .44, look: Math.sin(t * .6) * .2 - .1, nod: .05, reach: t > 8 ? [[-.1, .95 + Math.sin(t * 9) * .03, -.4], [.12, .95 - Math.sin(t * 9) * .03, -.4]] : null });
@@ -303,12 +303,34 @@
   function clean(o) { o.traverse(m => { m.skeleton?.dispose(); m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { if (!x.map?.userData.keep) x.map?.dispose(); x.dispose(); } m.shadow?.dispose?.(); }); }
 
   // Sequência completa. onPart avisa a troca de cena (para o corte), onEnd devolve o jogador à pista
-  K.people = people; K.kit = { V, mat, box, tube, add, soft, drawn, wall, mix, clean, legWrap, hang, base }; K.pose = { stand, sit, lie, kneel, ambulance };
+  // ---------- levantar depois de um tombo leve ----------
+  const snap = r => { const S = r.S, c = a => a.map(v => v.clone()); return { hip: S.hip.clone(), q: S.q.clone(), bend: S.bend.clone(), look: S.look.clone(), hand: ['L', 'R'].map(s => r.bone['hand' + s].position.clone()), elbow: c(S.elbow), foot: ['L', 'R'].map(s => r.bone['foot' + s].position.clone()), knee: c(S.knee), sole: c(S.sole) }; };
+  function blend(r, a, b, e) {
+    const S = r.S; S.free = true; S.hip.lerpVectors(a.hip, b.hip, e); for (const k of ['q', 'bend', 'look']) S[k].slerpQuaternions(a[k], b[k], e);
+    for (const k of ['hand', 'elbow', 'foot', 'knee']) S[k].forEach((v, i) => v.lerpVectors(a[k][i], b[k][i], e)); S.sole.forEach((v, i) => v.slerpQuaternions(a.sole[i], b.sole[i], e)); r.solve(S);
+  }
+  // g de 0 (de bruços na neve) a 1 (esquiando). calm: já está de pé, só calça. Quem move o equipamento é o jogo
+  const Q0 = new T.Quaternion(), P0 = V(0, 0, 0);
+  function rise(r, g, t, { spins = 1, side = 1, calm = false } = {}) {
+    const B = r.body, u = r.u, low = () => kneel(r, t, { down: 1, lean: 1, reach: [[-.24 * u, .16 * u, -.5 * u], [.24 * u, .16 * u, -.5 * u]] }), tall = () => stand(r, t, { arms: 'frente', nod: .45 }), ride = () => r.update({ crouch: .3, turn: 0 }, 1, t);
+    const reset = () => { B.position.set(0, 0, 0); B.rotation.set(0, 0, 0); }; let a, b, e;
+    if (g < .3 && !calm) {
+      r.tumble(1, spins, side); a = snap(r); const q = B.quaternion.clone(), p = B.position.clone(); reset(); low(); b = snap(r); e = smooth(.03, .3, g);
+      blend(r, a, b, e); B.quaternion.slerpQuaternions(q, Q0, e); B.position.lerpVectors(p, P0, e); return;
+    }
+    reset();
+    if (g < .44) { if (calm) { tall(); a = snap(r); low(); b = snap(r); blend(r, a, b, smooth(.3, .44, g)); } else low(); return; }
+    if (g < .66) { low(); a = snap(r); tall(); blend(r, a, snap(r), smooth(.46, .64, g)); return; }
+    tall(); a = snap(r); ride(); b = snap(r); blend(r, a, b, smooth(.84, 1, g));
+    const S = r.S; [[0, .67, .77], [1, .76, .86]].forEach(([i, p, q]) => { const h = Math.sin(Math.PI * clamp((g - p) / (q - p), 0, 1)); S.foot[i].y += h * .16 * u; S.foot[i].z -= h * .05 * u; r.turnTo(S.sole[i], h * .35); }); if (g < .95) r.solve(S); // um pé de cada vez na fixação
+  }
+
+  K.people = people; K.kit = { V, mat, box, tube, add, soft, drawn, wall, mix, clean, legWrap, hang, base }; K.pose = { stand, sit, lie, kneel, ambulance, rise };
   K.makeRescue = function (ctx, { onCaption, onPart, onEnd }) {
-    const makers = [slope, inside, hospital, ...K.mansion], CUT = .45; let i = 0, t = 0, part = makers[0](ctx), said = '', over = false;
+    const makers = [slope, inside, hospital, ], CUT = .45; let i = 0, t = 0, part = makers[0](ctx), said = '', over = false;
     const say = s => { if (s !== said) onCaption(said = s, i, makers.length); };
     return {
-      get part() { return i; }, get time() { return t; }, get scene() { return part.scene; }, get camera() { return part.camera; },
+      get over() { return over; }, get part() { return i; }, get time() { return t; }, get scene() { return part.scene; }, get camera() { return part.camera; },
       step(dt, aspect) {
         if (over) return; t += dt;
         if (t > part.length) { if (i === makers.length - 1) { over = true; onEnd(); return; } part.dispose(); part = makers[++i](ctx); t = dt; onPart(i); }

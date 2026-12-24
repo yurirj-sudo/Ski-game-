@@ -396,7 +396,7 @@
         limb(['arm' + s, 'fore' + s, 'hand' + s], sh, hand, S.elbow[i]);
         limb(['thigh' + s, 'shin' + s, 'foot' + s], at('thigh' + s, S.hip, 'C', S.q), S.foot[i], S.knee[i]);
         const f = boots[i], ankle = bone['foot' + s].position; f.g.position.copy(ankle); f.g.quaternion.copy(S.sole[i]); tmp.subVectors(bone['shin' + s].position, ankle).normalize(); f.cuff.quaternion.copy(S.sole[i]).invert().multiply(Qa.setFromUnitVectors(UP, tmp));
-        if (poles) { poles[i].position.copy(bone['hand' + s].position).addScaledVector(tmp.subVectors(bone['hand' + s].position, bone['fore' + s].position).normalize(), .07 * u); poles[i].quaternion.setFromUnitVectors(UP, S.pole[i]); }
+        if (poles && poles[i].parent === body) { poles[i].position.copy(bone['hand' + s].position).addScaledVector(tmp.subVectors(bone['hand' + s].position, bone['fore' + s].position).normalize(), .07 * u); poles[i].quaternion.setFromUnitVectors(UP, S.pole[i]); }
       });
     }
     const two = () => [V(), V()], S = { hip: V(), q: new T.Quaternion(), bend: new T.Quaternion(), look: new T.Quaternion(), hand: two(), elbow: two(), foot: two(), knee: two(), sole: [new T.Quaternion(), new T.Quaternion()], pole: two(), free: false };
@@ -411,7 +411,7 @@
       body.rotation.z = -turn * .5; S.free = false;
       if (board) {
         const yaw = -brake * 1.2, look = -1.22;
-        planks[0].rotation.y = yaw; planks[0].rotation.z = turn * .1;
+        if (planks[0].parent === body) { planks[0].rotation.y = yaw; planks[0].rotation.z = turn * .1; }
         S.hip.set(-.035 * u - crouch * .13 * u + turn * .10 * u, high - .02 * u, .02 * u); turnTo(S.q, -.18 - crouch * .28, look + yaw * .55, 0); turnTo(S.bend, -.08 - crouch * .34 + turn * .12 - grab * .45, .22 + push * Math.sin(ph) * .5, 0); turnTo(S.look, .16 + crouch * .42, .86 - yaw * .3, 0);
         [-1, 1].forEach((s, i) => {
           S.foot[i].set(0, sole, s * .27 * u).applyAxisAngle(UP, yaw); S.knee[i].set(1, .15, s * .42).applyAxisAngle(UP, yaw); turnTo(S.sole[i], 0, -Math.PI / 2 - s * .22 + yaw);
@@ -426,7 +426,7 @@
         [-1, 1].forEach((s, i) => {
           const inside = Math.max(0, s * turn); // perna de dentro da curva dobra mais
           S.foot[i].set(s * (wide + eagle * .34 * u), sole + (inside * .05 + eagle * .16) * u, -inside * .07 * u); S.knee[i].set(-s * wedge * .4 + turn * .25, 0, -1); turnTo(S.sole[i], 0, -s * wedge * -1);
-          if (planks[i]) { planks[i].position.set(S.foot[i].x, S.foot[i].y - sole, S.foot[i].z); planks[i].rotation.y = s * (wedge - eagle * .35); }
+          if (planks[i]?.parent === body) { planks[i].position.set(S.foot[i].x, S.foot[i].y - sole, S.foot[i].z); planks[i].rotation.y = s * (wedge - eagle * .35); }
           const tuck = Math.max(0, crouch - .45) / .55, sway = Math.sin(t * 2.3 + i * 2) * .012;
           S.hand[i].set(s * (.13 - tuck * .22 + air * .16 + bend * .05) * u, (-.30 + tuck * .20 + air * .16 - inside * .10 + sway) * u, (-.30 - tuck * .11 + inside * .06 - Math.max(0, -s * turn) * .05) * u); S.elbow[i].set(s * (1 - tuck * .6), -.55, .75);
           S.pole[i].set(-s * (.12 + air * .3), .62 - tuck * .52, -.72 - tuck * .2).normalize();
@@ -444,11 +444,11 @@
       S.hip.set(0, (.072 + .022 + lift) * u + LEG * (.97 - loose * .18), 0); turnTo(S.q, -loose * .3); turnTo(S.bend, -loose * .45 + Math.sin(w) * .35 * loose, Math.sin(w * .8) * .4 * loose, Math.cos(w * .7) * .3 * loose); turnTo(S.look, Math.cos(w) * .4 * loose, .5 * g * side);
       [-1, 1].forEach((s, i) => {
         const f = Math.sin(w + i * 2.3), h = Math.cos(w * 1.1 + i * 1.9);
-        if (board) { S.foot[i].set(0, (.072 + .022 + lift) * u, s * .27 * u); S.knee[i].set(1, .1, s * .3); turnTo(S.sole[i], 0, -Math.PI / 2); }
+        if (board && planks[0].parent === body) { S.foot[i].set(0, (.072 + .022 + lift) * u, s * .27 * u); S.knee[i].set(1, .1, s * .3); turnTo(S.sole[i], 0, -Math.PI / 2); }
         else { S.foot[i].set(s * (.14 + loose * .22 + g * .08) * u, (.12 + loose * (.2 + f * .2)) * u, f * .3 * loose * u); S.knee[i].set(s * .5, 0, -1); turnTo(S.sole[i], -.9 * g + f * .5 * loose, -s * .3); }
         S.hand[i].set(s * (.22 + .2 * loose) * u, (g * .3 + h * .4 * loose) * u, (-.12 * g + f * .35 * loose) * u); S.elbow[i].set(s, -.3, .6);
       });
-      if (board) { planks[0].rotation.set(0, 0, 0); planks[0].position.set(0, 0, 0); }
+      if (board && planks[0].parent === body) { planks[0].rotation.set(0, 0, 0); planks[0].position.set(0, 0, 0); }
       solve(S); body.rotation.order = 'YXZ'; body.rotation.set(a, side * (Math.sin(w * .5) * .7 * loose + g * .9), 0);
       body.position.copy(waist).sub(tmp.copy(waist).applyEuler(body.rotation)); body.position.y -= .67 * u * SKI.smooth(0, .3, g);
     }
@@ -525,7 +525,7 @@
 
     // Estacas na borda, na cor da pista
     const stakes = [], color = SKI.colors[p.color].hex;
-    for (let d = 0; d < course.length; d += 22) for (const s of [-1, 1]) stakes.push([course.center(d) + s * course.width(d), d]);
+    for (let d = p.free ? 60 : 0; d < course.length; d += p.free ? 60 : 22) for (const s of [-1, 1]) stakes.push([course.center(d) + s * course.width(d), d]);
     const stake = new T.InstancedMesh(merge([[cyl(.05, .05, 1.5, 6), '#ffffff', 0, .7], [cyl(.24, .24, .06, 14), color, 0, 1.55, 0, Math.PI / 2]]), solid, stakes.length);
     stakes.forEach(([x, d], i) => stake.setMatrixAt(i, M.makeTranslation(x, ground(x, d), -d))); stake.frustumCulled = false; scene.add(stake);
 
@@ -540,10 +540,10 @@
     const cableAt = (u, out) => { const i = Math.min(towers.length - 2, Math.floor(u)); return out.lerpVectors(towers[i], towers[i + 1], u - i); };
 
     // Largada e chegada
-    for (const [d, text, bg] of [[6, 'LARGADA', color], [course.length, 'CHEGADA', '#e2323f']]) {
+    for (const [d, text, bg] of p.free ? [[course.length, 'BASE DA MONTANHA', color]] : [[6, 'LARGADA', color], [course.length, 'CHEGADA', '#e2323f']]) {
       const half = course.width(d) * .72, c = course.center(d), top = ground(c, d) + 6;
       for (const s of [-1, 1]) { const x = c + s * half, h = top - ground(x, d) + 1, post = new T.Mesh(cyl(.22, .22, h, 8), mat('#f4f6fa')); post.position.set(x, top - h / 2 + .5, -d); post.castShadow = true; scene.add(post); }
-      const b = sign(text, bg, '#ffffff', half * 2, 1.9, Math.min(110, 1024 * 1.9 / (half * 2) * .8)); b.position.set(c, top, -d); scene.add(b);
+      const b = sign(text, bg, '#ffffff', half * 2, 1.9, Math.min(110, 1024 * 1.9 / (half * 2) * .8) * (p.free ? 1.2 : 1)); b.position.set(c, top, -d); scene.add(b);
     }
 
     // Outros esquiadores

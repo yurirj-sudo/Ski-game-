@@ -56,7 +56,7 @@ test('bater derruba, custa tempo e o jogo continua', () => {
   const rock = c.obstacles.find(o => o.kind === 'rock');
   s.x = rock.x; s.d = rock.d - 0.5; s.speed = 10;
   assert.ok(SKI.step(c, s, {}, 1 / 120).some(e => e.type === 'crash'));
-  for (let i = 0; i < 420; i++) SKI.step(c, s, {}, 1 / 120);
+  for (let i = 0; i < 660; i++) SKI.step(c, s, {}, 1 / 120); // inclui levantar e calçar
   assert.equal(s.down, 0); assert.ok(s.d > rock.d - 0.5);
 });
 

@@ -75,3 +75,16 @@ SKI.places = [
       ambient: '#8fa6d4', ground: '#93a3c0', ambientPower: 1.3, near: 45, far: 220, flakes: 700 },
   },
 ];
+
+// Jogo livre: a montanha inteira, sem bandeiras nem relógio. A mansão fica no platô do topo, atrás do ponto zero.
+SKI.mountain = {
+  id: 'livre-1', free: true, color: 'azul', note: 'A montanha inteira, do quintal de casa até a base.',
+  path: [
+    [14, 0, 34, 0], [32, 0, 34, 0.7], [120, 0, 34, 0.8], [260, 14, 38, 1.1], [90, 0, 34, 0.25], [240, -20, 30, 1.3], [70, 0, 34, -0.25], [300, 10, 42, 1], [220, 24, 28, 1.35],
+    [110, 0, 36, 0.3], [330, -16, 40, 1.15], [260, 8, 30, 1.4], [240, 0, 38, 0.8]],
+  seed: 71, version: 1, slope: 0.3, drop: 0, topSpeed: 34, grip: 6.6,
+  gateSpacing: 105, gateHalf: 4, obstacles: { pine: 120, rock: 34, log: 14, snowman: 3 }, ramps: 12, skiers: 8,
+  forest: 2300, sideRocks: 60, medals: [0, 0, 0],
+  look: { clouds: .45, skyTop: '#1f63b3', skyLow: '#bcd9ee', fog: '#dae7f0', sun: '#fff0d6', sunPower: 2.4, sunDir: [0.62, 0.62, -0.3],
+    ambient: '#b3cdf0', ground: '#e2e6ea', ambientPower: 1.45, near: 110, far: 380, flakes: 170 },
+};

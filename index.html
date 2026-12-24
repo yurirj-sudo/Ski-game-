@@ -23,6 +23,7 @@
       <div><h2 id="lp">Pista</h2><div class="choice" id="crowd" role="group" aria-labelledby="lp"></div></div>
     </div>
     <p id="about" aria-live="polite"></p>
+    <button id="goHome" class="btn light">Jogo livre: ir para a mansão</button>
   </section>
   <div class="mountain"><svg id="mountain" viewBox="195 70 640 775" role="group" aria-label="Mapa da montanha"></svg></div>
 </main>
@@ -32,7 +33,6 @@
   <div class="bib"><b id="time">0,0</b><span id="flags"></span><span id="money"></span></div>
   <div id="speed"><b>0</b> km/h<span>Inclinação <i id="slope">0°</i></span></div>
   <svg id="minimap" aria-hidden="true"></svg>
-  <div id="toast" aria-live="polite"></div>
   <div id="big"></div>
   <p id="hint"></p>
   <button id="touchJump" class="touch">Pular</button>
@@ -41,6 +41,14 @@
   <button id="pushBtn" hidden>Empurrar</button>
   <button id="rec" hidden><i></i><span id="recTime">0 s</span> Parar</button>
 </div>
+<div id="night"></div>
+<div id="home" hidden>
+  <div id="leg" hidden><b>Perna quebrada</b><span id="legText"></span><div class="bar"><i id="legBar"></i></div><button id="legSkip" class="btn light">Pular recuperação</button></div>
+  <p id="homeHint"></p>
+  <div id="acts"></div>
+  <div id="stick" aria-label="Andar"><i></i><span>Andar</span></div>
+</div>
+<div id="toast" aria-live="polite"></div>
 <div id="corner">
   <button id="mute" class="btn light">Som ligado</button>
   <button id="pause" class="btn light" hidden>Pausar</button>
@@ -49,7 +57,7 @@
 <button id="phoneBtn" aria-label="Abrir o celular"><span id="phoneMoney"></span><i></i><i></i><i></i><i></i></button>
 <div id="phone" hidden></div>
 
-<div id="story" hidden><p id="caption" aria-live="polite"></p><button id="skipStory" class="btn">Pular e voltar à pista</button></div>
+<div id="story" hidden><p id="caption" aria-live="polite"></p><button id="skipStory" class="btn">Pular e ir para casa</button></div>
 
 <div id="dialog" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dt">
   <h2 id="dt"></h2><div id="dbody"></div>
@@ -65,7 +73,7 @@
 <script src="js/rider-data.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/rescue.js"></script>
-<script src="js/mansion.js"></script>
+<script src="js/home.js"></script>
 <script src="js/map.js"></script>
 <script src="js/phone.js"></script>
 <script src="js/game.js"></script>

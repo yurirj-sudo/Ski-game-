@@ -13,7 +13,7 @@
   // ---------- quem atende ----------
   const speed = c => c.run ? Math.round((c.run.speed || 0) * K.KMH) : 0, piste = c => c.place ? K.colors[c.place.color].name.toLowerCase() : '';
   const people = {
-    mae: { name: 'Mãe', color: '#c2416b', pitch: 1.25, hello: c => fell ? 'Meu amor? Me contaram que você caiu! Está tudo bem?' : c.screen === 'map' ? 'Oi, meu amor! Já está na montanha?' : `Oi, meu amor! Você está me ligando do meio da pista ${piste(c)}?`,
+    mae: { name: 'Mãe', color: '#c2416b', pitch: 1.25, hello: c => fell ? 'Meu amor? Me contaram que você caiu! Está tudo bem?' : c.screen === 'map' ? 'Oi, meu amor! Já está na montanha?' : c.screen === 'home' ? 'Oi, meu amor! Está descansando em casa? Já comeu?' : `Oi, meu amor! Você está me ligando do meio da pista ${piste(c)}?`,
       asks: [['Estou bem, foi só um susto', () => { fell = false; return 'Ufa! Capacete na cabeça e nada de árvore, combinado?'; }, () => fell], ['Olha como eu estou descendo!', c => speed(c) > 45 ? `${speed(c)} por hora? Ai, meu coração. Vai com calma!` : 'Que orgulho! Tira uma foto para eu ver.'], ['Estou com frio', () => 'Fecha bem o casaco. Quando você voltar tem chocolate quente.'], ['Já volto para casa', () => 'Só mais uma descida, hein? O jantar está quase pronto.']] },
     pai: { name: 'Pai', color: '#2563a8', pitch: .75, hello: c => fell ? 'E aí, campeão! Soube do tombo. Já levantou?' : 'Fala, campeão! Como está a neve hoje?',
       asks: [['Já levantei, estou novo', () => { fell = false; return 'É assim que se faz! Cair faz parte, levantar também.'; }, () => fell],
@@ -36,7 +36,7 @@
     root.className = name === 'camera' ? 'shooting' : '';
     const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     root.innerHTML = `<div class="device" role="dialog" aria-modal="true" aria-label="Celular"><div class="status"><span>${now}</span><b>${K.cash(K.wallet.money)}</b></div><div class="screen ${name}">${html}</div>
-      <div class="nav">${name === 'home' ? '' : '<button data-go="home">Início</button>'}<button data-go="fechar">${game.context().screen === 'map' ? 'Guardar' : 'Voltar a esquiar'}</button></div></div>`;
+      <div class="nav">${name === 'home' ? '' : '<button data-go="home">Início</button>'}<button data-go="fechar">${['map', 'home'].includes(game.context().screen) ? 'Guardar' : 'Voltar a esquiar'}</button></div></div>`;
   }
   const show = {
     home() {

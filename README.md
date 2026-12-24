@@ -21,7 +21,11 @@ Abra `index.html` no navegador. Não precisa instalar nada.
 
 Bandeira perdida soma 3 s. Rampa bem saltada desconta 1 s. Bandeiras e manobras rendem dinheiro para a loja, que fica no celular do jogo.
 
-Uma batida muito forte chama o resgate: ambulância, hospital, semanas de descanso na mansão e volta à pista. O botão Pular encerra em qualquer parte.
+Num tombo leve o jogador se levanta, busca o equipamento, calça e segue. Toda batida forte chama o resgate: ambulância, hospital e casa. O botão Pular leva direto para casa, já recuperado.
+
+## Jogo livre
+
+A mansão fica no alto da montanha. Nela o jogador anda (círculo "Andar" no toque, setas ou WASD no teclado, E para agir), deita, senta, vê TV, joga sinuca e sara a perna. No armário do quarto pega esquis ou snowboard, sai pela porta e desce a montanha inteira sem escolher pista. O mapa também tem um botão para ir direto para lá.
 
 ## Mexer no jogo
 
@@ -30,7 +34,7 @@ Uma batida muito forte chama o resgate: ambulância, hospital, semanas de descan
 - `js/map.js`: mapa da montanha e subida no teleférico.
 - `js/scene.js`: visual 3D (three.js 0.160, em `js/three.min.js`).
 - `js/rescue.js`: resgate, ambulância, hospital e posturas das pessoas.
-- `js/mansion.js`: chegada à mansão, sala e passagem para a pista.
+- `js/home.js`: a mansão moderna e o jogador andando por ela.
 - `js/shop.js` e `js/phone.js`: dinheiro, loja e celular (câmera, vídeos, ligações).
 - `js/rider-data.js`: corpos e rostos, gerado por `tools/build_rider.py` a partir do MakeHuman (CC0).
 - `js/game.js`: telas, câmera, controles e resultado.

@@ -31,6 +31,7 @@
     giro: { name: 'Giro 360', time: 0.5, pay: 25, turn: 1 }, costas: { name: 'Mortal de costas', time: 0.62, pay: 40, flip: 1 }, frente: { name: 'Mortal de frente', time: 0.62, pay: 40, flip: -1 },
     giro720: { name: 'Giro 720', time: 0.85, pay: 60, turn: 2 }, parafuso: { name: 'Parafuso', time: 0.95, pay: 80, turn: 1, flip: 1 },
   };
+  const RISE = 3.4; // segundos para se levantar, buscar o equipamento e calçar
   const FREE = ['costas', 'giro720', 'pegada', 'parafuso', 'aguia', 'giro']; // sem direção: vai alternando o que couber no salto
 
   // d = metros percorridos ladeira abaixo; x = posição lateral
@@ -49,7 +50,7 @@
       return v;
     });
     const across = new Float64Array(N), drop = new Float64Array(N);
-    for (let i = 1; i < N; i++) { across[i] = across[i - 1] + Math.tan(tables[0][i] * Math.PI / 180); drop[i] = drop[i - 1] + place.slope * tables[2][i]; }
+    for (let i = 1; i < N; i++) { across[i] = across[i - 1] + Math.tan(tables[0][i] * Math.PI / 180); drop[i] = drop[i - 1] + place.slope * tables[2][i] * (place.free ? smooth(0, 18, i - BEFORE) : 1); } // no jogo livre, o terreno da casa é plano
     const read = (t, d) => { const q = clamp(d + BEFORE, 0, N - 1.001), i = Math.floor(q), f = q - i; return t[i] * (1 - f) + t[i + 1] * f; };
     const x0 = across[BEFORE], y0 = drop[BEFORE];
     const center = d => read(across, d) - x0, width = d => read(tables[1], d);
@@ -124,7 +125,7 @@
     const skiers = [];
     const many = crowd === null ? place.skiers : crowd ? CROWD : 0;
     for (let i = 0; i < many; i++)
-      skiers.push({ d0: crowd ? 24 + i * 9 : 190 + i * (L - 420) / Math.max(1, many - 1), phase: rnd() * 6, speed: place.topSpeed * ((crowd ? 0.2 : 0.42) + rnd() * (crowd ? 0.22 : 0.12)), wide: crowd ? 0.35 + rnd() * 0.4 : 0.55 });
+      skiers.push({ d0: crowd ? (place.free ? 60 : 24) + i * 9 : 190 + i * (L - 420) / Math.max(1, many - 1), phase: rnd() * 6, speed: place.topSpeed * ((crowd ? 0.2 : 0.42) + rnd() * (crowd ? 0.22 : 0.12)), wide: crowd ? 0.35 + rnd() * 0.4 : 0.55 });
 
     const buckets = new Map();
     for (const o of [...obstacles, ...scenery]) {
@@ -135,7 +136,7 @@
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, width, center, height, grade, bend, steepest, line, gates, ramps, obstacles, scenery, skiers, crowd: !!crowd, near };
+    return { place, length: L, width, center, height, grade, bend, steepest, line, gates: place.free ? [] : gates, ramps, obstacles, scenery, skiers, crowd: !!crowd, near };
   }
 
   function rampLift(course, x, d) {
@@ -164,7 +165,7 @@
   function throwOff(s, speed, dir, keep) {
     const time = clamp(1.2 + speed * 0.05, 1.4, 3.2);
     s.fall = { speed: speed * keep, dir: clamp(dir, -1.3, 1.3), t: 0, time, spins: Math.max(1, Math.round(speed / 14)), side: Math.random() < 0.5 ? -1 : 1 };
-    s.down = time + 0.35; s.air = Math.max(s.air, 0.25); s.vy = 1.2 + speed * 0.13; s.trick = null; s.push = 0;
+    s.down = time + RISE; s.air = Math.max(s.air, 0.25); s.vy = 1.2 + speed * 0.13; s.trick = null; s.push = 0;
   }
   // Tempo que falta no ar, para saber o que ainda dá para fazer
   const airLeft = s => (s.vy + Math.sqrt(s.vy * s.vy + 27 * s.air)) / 13.5;
@@ -202,7 +203,7 @@
         s.vy -= 13.5 * dt; s.air += s.vy * dt;
         if (s.air <= 0) { s.air = 0; if (s.vy < -2.2 && f.t < f.time * 0.8) { s.vy *= -0.42; events.push({ type: 'bounce', speed: v }); } else s.vy = 0; }
       }
-      if (s.down <= 0) { s.down = 0; s.air = s.vy = 0; s.fall = null; s.speed = 3; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
+      if (s.down <= 0) { s.down = 0; s.air = s.vy = 0; s.fall = null; s.speed = 1.5; s.heading = s.travel = course.bend(s.d); s.safe = 1.8; events.push({ type: 'up' }); }
       return events;
     }
 
@@ -265,7 +266,7 @@
         const half = s.trick, missed = half && half.t < half.time * 0.8; if (half && !missed) s.combo.push(half.id);
         s.trick = null;
         const kinds = new Set(s.combo).size, pay = missed ? 0 : s.combo.reduce((m, id) => m + TRICKS[id].pay, 0) * (kinds > 1 ? kinds : 1), names = s.combo.map(id => TRICKS[id].name); s.combo = [];
-        if (missed && !s.safe) { throwOff(s, s.speed, s.travel, 0.45); s.crashes++; s.streak = 0; events.push({ type: 'crash', kind: 'trick', speed: 0 }); return events; }
+        if (missed && !s.safe) { const speed = s.speed; throwOff(s, s.speed, s.travel, 0.45); s.crashes++; s.streak = 0; events.push({ type: 'crash', kind: 'trick', speed }); return events; }
         if (pay) s.money += pay; events.push({ type: 'land', bonus, pay, names });
       }
     }
@@ -291,5 +292,5 @@
 
   const medal = (place, t) => ['ouro', 'prata', 'bronze'][place.medals.findIndex(m => t <= m)] || null;
 
-  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS, KMH, TRICKS, airLeft });
+  Object.assign(SKI, { makeCourse, newRun, step, total, medal, clamp, smooth, random, RAMP, GATE_PENALTY, JUMP_BONUS, KMH, TRICKS, RISE, airLeft });
 })();

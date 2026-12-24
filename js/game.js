@@ -42,17 +42,19 @@
 
   function setState(s) {
     state = s; body.dataset.screen = s;
-    $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s);
-    $('phoneBtn').hidden = !['map', 'count', 'run'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
-    $('pause').hidden = !['count', 'run'].includes(s);
+    $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s) || !!home;
+    $('home').hidden = s !== 'home'; stick.x = stick.y = 0; knob();
+    $('phoneBtn').hidden = !['map', 'count', 'run', 'home'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
+    $('pause').hidden = !['count', 'run', 'home'].includes(s);
     $('skip').hidden = s !== 'lift';
   }
-  let skip = null;
+  let skip = null, home = null, house = null;
+  const stick = { x: 0, y: 0 }, knob = () => { $('stick').firstElementChild.style.transform = `translate(${stick.x * 44}px,${-stick.y * 44}px)`; };
   function goUp() {
     K.sound.start(); setState('lift');
     skip = K.map.ride(place, pick.who, pick.gear, () => {
       $('fade').classList.add('on');
-      setTimeout(() => { if (state === 'lift') { load(); startRun(); } $('fade').classList.remove('on'); }, 420);
+      setTimeout(() => { if (state === 'lift') { home = house = null; load(); startRun(); } $('fade').classList.remove('on'); }, 420);
     });
   }
   $('skip').onclick = () => skip?.();
@@ -81,29 +83,29 @@
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); drawMinimap();
   }
 
-  // Batida acima desta velocidade (m/s) chama o resgate, no máximo uma vez por descida
+  // Batida acima desta velocidade (m/s) sempre chama o resgate e leva para casa. Tropeço em manobra ou esbarrão precisa ser ainda mais forte
   const UGLY = 22;
   let story = null, storyAt = 0;
   const input = { steer: 0, brake: false, jump: false, trick: false, push: false }, keys = new Set(), touches = new Map();
   let clock = 0, wait = 0, acc = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
   const waist = new THREE.Vector3(), cam = new THREE.Vector3(), goal = new THREE.Vector3();
 
+  const no3D = () => { setState('end'); $('hud').hidden = true; dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload()); };
   function startRun() {
-    if (!renderer) {
-      setState('end'); $('hud').hidden = true;
-      return dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload());
-    }
+    if (!renderer) return no3D();
     story?.end(); story = null; storyAt = 0; $('story').hidden = true;
-    run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); earned = 0; $('pushBtn').hidden = true; wait = 3.4; acc = shake = lean = lastHeading = 0; kit.length = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
+    run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); earned = 0; $('pushBtn').hidden = true; wait = 3.4; camera.near = .2; acc = shake = lean = lastHeading = 0; kit.length = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = input.trick = false;
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('dialog').hidden = true; $('toast').className = ''; $('big').textContent = '';
-    const touch = matchMedia('(pointer:coarse)').matches; if (touch) body.classList.add('is-touch');
+    touchy();
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
     $('hint').style.opacity = 1; $('hint').hidden = false;
     setState('count'); placeCamera(1, true); hud();
   }
+  function touchy() { if (matchMedia('(pointer:coarse)').matches) body.classList.add('is-touch'); }
   // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
   // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
+    if (house) house.visible = run.d < 170;
     const back = 4.4 + run.speed * .03, bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
     const x = run.x - Math.sin(angle) * back, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
     const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
@@ -132,15 +134,16 @@
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); gateDots[e.gate.index].setAttribute('fill', '#c3ccd8'); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
       else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
-      else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY && !run.rescued) { run.rescued = true; run.down += 1.5; storyAt = clock + run.fall.time + .7; }
-        if (pick.gear === 'esqui') dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
+      else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY + ({ skier: 5, trick: 8 }[e.kind] || 0) && !run.rescued) { run.rescued = true; run.down += 3; storyAt = clock + run.fall.time + .7; }
+        dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
       else if (e.type === 'bounce') { K.sound.bump(e.speed / 30); shake = Math.max(shake, .15); world.puff(run.x, y + .1, -run.d, Math.sin(run.travel) * e.speed * .5, 2.2, -e.speed * .5, 40, 3.4, .55, 1.2); }
       else if (e.type === 'up') { pickKit(); K.sound.jump(); }
       else if (e.type === 'finish') { K.sound.finish(); endAt = clock + 2; }
     }
   }
   function hud() {
-    $('time').textContent = fmt(K.total(run)); $('flags').textContent = `${run.passed} de ${course.gates.length} bandeiras`;
+    if (place.free) { $('time').textContent = Math.max(0, Math.round(course.length - run.d)) + ' m'; $('flags').textContent = 'até a base'; }
+    else { $('time').textContent = fmt(K.total(run)); $('flags').textContent = `${run.passed} de ${course.gates.length} bandeiras`; }
     $('speed').firstChild.textContent = Math.round(run.speed * K.KMH);
     $('money').textContent = $('phoneMoney').textContent = K.cash(wallet.money);
     const slowNow = state === 'run' && run.speed < 5 && !run.down && !run.finished && run.air <= 0; if (slowNow === $('pushBtn').hidden && (slowNow || !keys.has('up'))) $('pushBtn').hidden = !slowNow;
@@ -170,13 +173,27 @@
   const kit = [];
   function dropKit() {
     if (kit.length) return;
-    for (const o of [...rider.planks, ...(rider.poles || [])]) { const v = run.fall.speed; world.scene.attach(o); kit.push({ o, v: new THREE.Vector3((Math.random() - .5) * 6 + Math.sin(run.travel) * v * .5, 2.5 + Math.random() * 3.5, -v * (.8 + Math.random() * .5)), w: new THREE.Vector3(Math.random() * 9 - 4, Math.random() * 9 - 4, Math.random() * 9 - 4) }); }
+    for (const o of [...rider.planks, ...(rider.poles || [])]) { const v = run.fall.speed; world.scene.attach(o); kit.push({ o, v: new THREE.Vector3((Math.random() - .5) * 6 + Math.sin(run.travel) * v * .5, 2.5 + Math.random() * 3.5, -v * (.8 + Math.random() * .5)), w: new THREE.Vector3(Math.random() * 9 - 4, Math.random() * 9 - 4, Math.random() * 9 - 4), i: kit.length }); }
   }
+  // Onde cada peça fica pronta para calçar: esquis lado a lado sob os pés, prancha embaixo dos dois, bastões nas mãos
+  const spot = new THREE.Vector3(), flat = new THREE.Quaternion(), slopeOf = new THREE.Euler();
   function flyKit(dt) {
+    const f = run.fall, settle = f ? K.smooth(.35, .95, f.t / f.time) : 0, g = run.down > 0 ? 1 - run.down / K.RISE : 0;
     for (const k of kit) {
+      if (!run.down || g > 0) { if (g > 0) fitKit(k, g); continue; }
+      if (settle) { // escorrega junto e para ao alcance da mão
+        const s = k.i % 2 ? 1 : -1, x = run.x + s * (k.i < rider.planks.length ? .75 : 1.0) * (rider.planks.length > 1 ? 1 : .9), d = run.d + (k.i < rider.planks.length ? .7 : .35); spot.set(x, Math.max(world.ground(x, d) + .04, k.o.position.y - dt * 6), -d); const e = 1 - Math.exp(-dt * 5 * settle);
+        k.o.position.lerp(spot, e); flat.setFromEuler(slopeOf.set(Math.atan2(world.ground(x, d + .5) - world.ground(x, d - .5), 1), s * .5, k.i < rider.planks.length ? 0 : 1.5)); k.o.quaternion.slerp(flat, e); k.v.multiplyScalar(1 - e); k.w.multiplyScalar(1 - e);
+      }
       const p = k.o.position, floor = world.ground(p.x, -p.z) + .05; if (p.y <= floor && k.v.y < 0) { p.y = floor; k.v.multiplyScalar(Math.exp(-dt * 3)); k.v.y = 0; k.w.multiplyScalar(Math.exp(-dt * 8)); } else k.v.y -= 13.5 * dt;
       p.addScaledVector(k.v, dt); k.o.rotation.x += k.w.x * dt; k.o.rotation.y += k.w.y * dt; k.o.rotation.z += k.w.z * dt;
     }
+  }
+  function fitKit(k, g) {
+    const o = k.o, R = rider, plank = R.planks.includes(o), i = plank ? R.planks.indexOf(o) : R.poles.indexOf(o), from = plank ? .44 : .66, to = plank ? .65 : .84;
+    k.p ??= o.position.clone(); k.p.y = Math.min(k.p.y, Math.max(world.ground(k.p.x, -k.p.z) + .04, k.p.y - .06)); if (g < from) o.position.copy(k.p); k.q ??= o.quaternion.clone(); const e = K.smooth(from, to, g); if (!e) return; R.root.updateMatrixWorld(true);
+    if (plank) spot.set(R.planks.length > 1 ? (i ? 1 : -1) * .125 * R.u : 0, 0, 0); else spot.copy(R.bone[i ? 'handR' : 'handL'].position);
+    R.body.localToWorld(spot); R.root.getWorldQuaternion(flat); o.position.lerpVectors(k.p, spot, e); o.position.y += Math.sin(e * Math.PI) * (plank ? .55 : .25) * R.root.scale.x; o.quaternion.slerpQuaternions(k.q, flat, e);
   }
   function pickKit() { for (const { o } of kit) { rider.body.add(o); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(rider.planks.includes(o) ? rider.u : 1); o.visible = true; } kit.length = 0; rider.poles?.forEach(p => { p.visible = true; }); }
 
@@ -193,9 +210,8 @@
       push: run.push ? 1 : 0, phase: run.push * 7.5, grab: run.trick?.id === 'pegada' ? 1 : 0, eagle: run.trick?.id === 'aguia' ? 1 : 0 }, dt, clock);
     const B = rider.body, m = run.trick && !run.down ? K.TRICKS[run.trick.id] : null; B.rotation.order = 'YXZ';
     if (storyAt && storyAt - clock < .45) $('fade').classList.add('on');
-    flyKit(dt);
     if (run.down > 0) {
-      const f = run.fall; rider.tumble(f ? f.t / f.time : 1, f?.spins || 1, f?.side || 1); if (kit.length === 0) rider.poles?.forEach(p => { p.visible = false; });
+      const f = run.fall, g = 1 - run.down / K.RISE; if (g > 0 && !storyAt) { r.updateMatrixWorld(true); K.pose.rise(rider, g, clock, { spins: f?.spins, side: f?.side, calm: !f }); } else rider.tumble(f ? f.t / f.time : 1, f?.spins || 1, f?.side || 1);
       if (f && run.air <= 0 && run.speed > 2 && Math.random() < dt * run.speed * 2) world.puff(run.x, y, -run.d, Math.sin(f.dir) * run.speed * .4, 1, -run.speed * .4, 3, 1.6, .6, 1);
     }
     else {
@@ -203,7 +219,7 @@
       const f = m ? K.smooth(0, 1, run.trick.t / run.trick.time) * Math.PI * 2 : 0; B.rotation.x = m ? (m.flip || 0) * f : 0; B.rotation.y = m ? -(m.turn || 0) * run.trick.side * f : 0;
       B.position.set(0, 0, 0); if (m) B.position.copy(waist.set(0, .85 * rider.u, 0)).sub(waist.applyEuler(B.rotation));
     }
-    r.visible = !(run.safe > 0 && !run.down && Math.floor(clock * 12) % 2);
+    flyKit(dt); r.visible = true;
 
     const ground = run.air <= 0 && !run.down && run.speed > 1, scale = r.scale.x, c = Math.cos(run.heading), s = Math.sin(run.heading);
     if (pick.gear === 'snowboard') world.track('b', run.x, run.d, .13 * scale + Math.abs(t) * .05, ground);
@@ -229,18 +245,47 @@
     });
     $('story').hidden = false;
   }
-  // Pular em qualquer parte ou assistir até o fim dá no mesmo: volta à descida sem nenhum machucado
+  // Depois do resgate o jogo continua em casa: quem assistiu chega de gesso, quem pulou chega recuperado
   function endStory() {
     if (state !== 'rescue') return;
-    story.end(); story = null; $('story').hidden = true; $('fade').classList.remove('on');
-    run.down = .01; run.air = 0; run.fall = null; rider.root.visible = true; keys.clear(); touches.clear(); input.steer = 0;
-    lastHeading = run.heading; setState('run'); step(1 / 60); run.safe = 2.5; placeCamera(1, true); toast('Novo em folha!');
+    const seen = story.over; $('story').hidden = true; goHome(seen);
   }
   $('skipStory').onclick = endStory;
+
+  // ---------- jogo livre: a mansão no alto da montanha ----------
+  function goHome(hurt = false) {
+    K.sound.start(); setState('travel'); $('dialog').hidden = true; $('toast').className = ''; $('fade').classList.add('on'); keys.clear(); touches.clear(); touchy();
+    setTimeout(() => {
+      story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
+      run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
+      home = K.makeHome({ world, who: pick.who, hurt }, {
+        toast, leave: leaveHome, shop: () => openPhone('loja'), onNight: v => { $('night').style.opacity = v * .78; },
+        onLeg: l => { $('leg').hidden = !l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
+        onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
+      });
+      $('homeHint').textContent = body.classList.contains('is-touch') ? 'Arraste o círculo para andar e a tela para olhar em volta' : 'Setas ou WASD andam, o mouse arrastado olha em volta, E faz a ação'; $('homeHint').style.opacity = 1; walked = 0;
+      setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
+    }, 430);
+  }
+  $('goHome').onclick = () => { if (state === 'map') goHome(); };
+  $('legSkip').onclick = () => home?.heal();
+  // Sai de casa: larga o equipamento na neve, calça e desce a montanha
+  function leaveHome({ gear, x, d }) {
+    pick.gear = gear; store.set('escolhas', pick); drawOptions(); house = home.group; home.sleep(); home = null; world.scene.remove(rider.root); rider = K.makeRider(pick.who, gear, world.env); world.scene.add(rider.root);
+    run = K.newRun(course, pick.who, gear, wallet.bonus(gear)); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
+    rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
+    $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
+    setState('run'); placeCamera(1, true); hud();
+  }
+  let walked = 0; // tempo andando, para esconder a dica
 
   function step(dt) {
     clock += dt;
     if (state === 'rescue') { story.step(dt, camera.aspect); return; }
+    if (state === 'home') {
+      const k = n => keys.has(n) ? 1 : 0, s = { x: K.clamp(stick.x + k('right') - k('left'), -1, 1), y: K.clamp(stick.y + k('up') - k('down'), -1, 1) };
+      home.step(dt, s, camera); if (state !== 'home') return; if (s.x || s.y) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
+    }
     if (storyAt && clock >= storyAt && state === 'run') { startStory(); story.step(dt, camera.aspect); return; }
     if (state === 'count') {
       const before = Math.ceil(wait); wait -= dt; const n = Math.ceil(wait);
@@ -277,7 +322,7 @@
   let shot = null, shotCam = null, video = null;
   function aimShot() {
     shotCam ??= new THREE.PerspectiveCamera(42, 1, .1, 2600);
-    const r = rider.root, h = K.characters[pick.who].height, a = shot.angle * Math.PI / 180 - run.heading, R = h * 1.75 * shot.zoom, p = r.position, w = shot.rect, W = innerWidth, H = innerHeight;
+    const r = home ? home.hero.root : rider.root, h = K.characters[pick.who].height, a = shot.angle * Math.PI / 180 - (home ? -r.rotation.y : run.heading), R = h * 1.75 * shot.zoom, p = r.position, w = shot.rect, W = innerWidth, H = innerHeight;
     const x = p.x + Math.sin(a) * R, z = p.z - Math.cos(a) * R; r.visible = true;
     shotCam.position.set(x, Math.max(world.ground(x, -z) + .5, p.y + h * .95), z);
     // O jogador fica no centro da janela da foto
@@ -306,13 +351,13 @@
     canShoot: () => phoneFrom !== 'map' && !!world,
     aim: s => { shot = s; }, record: () => { closePhone(); film(true); },
     snap: rect => { render(); return grab(rect, 640).toDataURL('image/jpeg', .84); },
-    changed: () => { drawOptions(); refresh(); if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)).body; drawRider(0); } },
+    changed: () => { drawOptions(); refresh(); if (home) home.dress(); else if (phoneFrom !== 'map' && rider) { world.scene.remove(rider.root); rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); run.body = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)).body; drawRider(0); } },
     close: () => closePhone(),
   });
   function openPhone(app) {
-    if (!['map', 'run', 'count', 'end'].includes(state)) return;
+    if (!['map', 'run', 'count', 'end', 'home'].includes(state)) return;
     phoneFrom = state; K.sound.start(); keys.clear(); touches.clear(); film(false);
-    if (state === 'run' || state === 'count') { setState('phone'); K.sound.quiet(); }
+    if (['run', 'count', 'home'].includes(state)) { setState('phone'); K.sound.quiet(); }
     $('phoneBtn').hidden = true; K.phone.open(typeof app === 'string' ? app : 'home');
   }
   function closePhone() {
@@ -325,16 +370,21 @@
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.05, (now - before) / 1000), real = now - before; before = now;
-    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone'].includes(state) || !world || !run) return;
+    if (!['count', 'run', 'pause', 'end', 'rescue', 'phone', 'home'].includes(state) || !world || !run) return;
     step(dt); render(); filmFrame(dt);
     // Aparelho lento: baixa a resolução e, por último, desliga as sombras
-    if (state === 'run' && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
+    if ((state === 'run' || state === 'home') && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
   }
 
   // ---------- fim, pausa ----------
-  let action = null;
-  function dialog(title, html, button, fn) { $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
+  let action = null, extra = null;
+  function dialog(title, html, button, fn) {
+    $('toast').className = ''; $('dt').textContent = title; $('dbody').innerHTML = html; $('d1').textContent = button; action = fn; $('dialog').hidden = false; extra = null; $('d3').textContent = 'Loja'; $('d3').hidden = state !== 'end' || !world; $('d1').focus({ preventScroll: true }); }
   function finish() {
+    if (place.free) {
+      setState('end'); $('hud').hidden = true; K.sound.quiet(); $('phoneMoney').textContent = K.cash(wallet.money);
+      return dialog('Chegou à base!', `<dl class="gain"><dt>Manobras nesta descida</dt><dd>${K.cash(earned)}</dd><dt>Seu dinheiro agora</dt><dd>${K.cash(wallet.money)}</dd></dl><p>O teleférico leva você de volta para casa, no alto da montanha.</p>`, 'Subir para a mansão', () => goHome());
+    }
     const t = K.total(run), m = K.medal(place, t), all = store.get('recorde', {}), k = recordKey(place), old = all[k], better = !old || t < old;
     if (better) { all[k] = t; store.set('recorde', all); }
     const prize = m ? pay(PRIZE[m]) : 0, full = run.missed ? 0 : pay(ALL_GATES);
@@ -349,13 +399,14 @@
   }
   let resume = 'run';
   function pause() {
-    if (state !== 'run' && state !== 'count') return;
-    resume = state; setState('pause'); K.sound.quiet(); keys.clear(); touches.clear();
-    dialog('Pausado', body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
+    if (!['run', 'count', 'home'].includes(state)) return;
+    const inside = state === 'home'; resume = state; setState('pause'); K.sound.quiet(); keys.clear(); touches.clear();
+    dialog('Pausado', inside ? '<p>Ande pela casa e use os botões que aparecem perto das coisas. O equipamento fica no armário do quarto.</p>' : body.classList.contains('is-touch') ? '<p>Segure os lados da tela para virar. No ar, toque em Manobra: com o dedo num lado sai um giro, com Frear sai um mortal de frente.</p>' : '<p>← → viram, espaço pula, ↓ freia, ↑ empurra com os bastões, C abre o celular.</p><p>X faz manobra. Com ← ou → sai um giro, com ↓ sai um mortal de frente.</p>', 'Continuar', () => { $('dialog').hidden = true; setState(resume); });
+    if (place.free && !inside) { extra = () => goHome(); $('d3').textContent = 'Voltar para a mansão'; $('d3').hidden = false; }
   }
   $('d1').onclick = () => action?.();
-  $('d3').onclick = () => openPhone('loja');
-  $('d2').onclick = () => { $('dialog').hidden = true; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
+  $('d3').onclick = () => extra ? extra() : openPhone('loja');
+  $('d2').onclick = () => { $('dialog').hidden = true; $('night').style.opacity = 0; home = null; setState('map'); $('phoneMoney').textContent = K.cash(wallet.money); refresh(); };
   $('pause').onclick = pause;
   $('mute').onclick = () => { $('mute').textContent = K.sound.toggle() ? 'Som desligado' : 'Som ligado'; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { film(false); pause(); } });
@@ -369,13 +420,24 @@
     if (K.phone.isOpen) { if (e.code === 'Escape' || e.code === 'KeyC') { e.preventDefault(); closePhone(); } return; }
     if (e.code === 'KeyC' && !e.repeat) { openPhone(); return; }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'pause') action(); else pause(); return; }
-    if (state !== 'run' && state !== 'count') return;
+    if (state === 'home' && (e.code === 'KeyE' || e.code === 'Enter')) { if (!e.repeat) $('acts').firstElementChild?.click(); e.preventDefault(); return; }
+    if (!['run', 'count', 'home'].includes(state)) return;
     if (names[e.code]) { keys.add(names[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { if (!e.repeat && state === 'run') input.jump = true; e.preventDefault(); }
     if (e.code === 'KeyX') { if (!e.repeat && state === 'run') input.trick = true; e.preventDefault(); }
   });
   addEventListener('keyup', e => keys.delete(names[e.code]));
   const view = $('view');
+  // Em casa: arrastar a tela gira a câmera, o círculo anda
+  const looks = new Map();
+  view.addEventListener('pointerdown', e => { if (state === 'home') looks.set(e.pointerId, [e.clientX, e.clientY]); });
+  view.addEventListener('pointermove', e => { const a = looks.get(e.pointerId); if (!a || state !== 'home') return; home.turn((e.clientX - a[0]) * .0065, (e.clientY - a[1]) * .004); looks.set(e.pointerId, [e.clientX, e.clientY]); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => looks.delete(e.pointerId));
+  const pad = $('stick'); let finger = null;
+  const drag = e => { if (e.pointerId !== finger) return; const r = pad.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / 50, y = (r.top + r.height / 2 - e.clientY) / 50, l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob(); };
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); finger = e.pointerId; try { pad.setPointerCapture(finger); } catch {} drag(e); });
+  pad.addEventListener('pointermove', drag);
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => { if (e.pointerId === finger) { finger = null; stick.x = stick.y = 0; knob(); } });
   view.addEventListener('pointerdown', e => { touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); try { view.setPointerCapture(e.pointerId); } catch {} });
   view.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => touches.delete(e.pointerId));
@@ -392,5 +454,5 @@
 
   $('phoneMoney').textContent = K.cash(wallet.money);
   refresh(); requestAnimationFrame(loop);
-  K.debug = { step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { goHome, stick, get home() { return home; }, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();
