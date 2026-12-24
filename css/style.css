@@ -145,6 +145,12 @@ h2{font:700 21px/1.1 var(--head)}
 #stick{display:none;position:absolute;left:18px;bottom:max(20px,env(safe-area-inset-bottom));width:138px;height:138px;border-radius:50%;border:3px solid #fff;background:rgba(16,32,58,.42);pointer-events:auto;touch-action:none}
 .is-touch #stick{display:block}
 #stick i{position:absolute;left:36px;top:36px;width:60px;height:60px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(10,20,45,.4);pointer-events:none}
+#stick:not(.on){opacity:.85}
+#goTo{position:absolute;left:16px;top:14px;pointer-events:auto;min-height:48px}
+#leg:not([hidden])~#goTo{top:auto;bottom:max(178px,calc(env(safe-area-inset-bottom) + 178px))}
+#rooms{position:absolute;left:16px;top:70px;display:grid;gap:4px;padding:8px;background:#fff;border-radius:12px;pointer-events:auto;max-height:60vh;overflow:auto;z-index:2;box-shadow:0 4px 18px rgba(10,20,45,.35)}
+#rooms[hidden]{display:none}
+#rooms button{border:0;background:#eef3f9;color:var(--ink);border-radius:8px;font:700 20px/1.1 var(--head);padding:12px 16px;text-align:left;min-height:46px}
 #stick span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:700 17px/1 var(--head);pointer-events:none}
 #homeHint{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;margin:0;width:min(330px,86vw);text-align:center;font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(10,20,45,.85);transition:opacity .5s}
 [data-screen=home] #phoneBtn,.is-touch[data-screen=home] #phoneBtn{bottom:auto;top:72px;right:14px}

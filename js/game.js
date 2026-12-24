@@ -43,7 +43,7 @@
   function setState(s) {
     state = s; body.dataset.screen = s;
     $('hud').hidden = !['count', 'run', 'pause', 'end'].includes(s) || !!home;
-    $('home').hidden = s !== 'home'; stick.x = stick.y = 0; knob();
+    $('home').hidden = s !== 'home'; $('rooms').hidden = true; $('goTo').setAttribute('aria-expanded', false); stick.x = stick.y = 0; knob();
     $('phoneBtn').hidden = !['map', 'count', 'run', 'home'].includes(s); if (s !== 'run' && s !== 'phone') film(false);
     $('pause').hidden = !['count', 'run', 'home'].includes(s);
     $('skip').hidden = s !== 'lift';
@@ -258,17 +258,22 @@
     setTimeout(() => {
       story?.end(); story = null; storyAt = 0; shot = null; place = K.mountain; load(); if (!renderer) { $('fade').classList.remove('on'); return no3D(); }
       run = K.newRun(course, pick.who, pick.gear, wallet.bonus(pick.gear)); kit.length = 0; earned = 0; rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; });
-      home = K.makeHome({ world, who: pick.who, hurt }, {
+      home = K.makeVisit({ world, house: K.houses.minha(world), who: pick.who, hurt }, {
         toast, leave: leaveHome, shop: () => openPhone('loja'), onNight: v => { $('night').style.opacity = v * .78; },
         onLeg: l => { $('leg').hidden = !l; if (l) { $('legText').textContent = `Semana ${Math.min(6, Math.floor(l.week) + 1)} de 6. Deite ou sente para sarar.`; $('legBar').style.width = l.week / 6 * 100 + '%'; } },
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
-      $('homeHint').textContent = body.classList.contains('is-touch') ? 'Arraste o círculo para andar e a tela para olhar em volta' : 'Setas ou WASD andam, o mouse arrastado olha em volta, E faz a ação'; $('homeHint').style.opacity = 1; walked = 0;
+      $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação'; $('homeHint').style.opacity = 1; walked = 0;
       setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(hurt ? 'Alta! Hora de descansar em casa' : 'Bem-vindo à sua mansão');
     }, 430);
   }
   $('goHome').onclick = () => { if (state === 'map') goHome(); };
   $('legSkip').onclick = () => home?.heal();
+  const roomList = on => { $('rooms').hidden = !on; $('goTo').setAttribute('aria-expanded', on); };
+  $('goTo').onclick = () => {
+    if (!$('rooms').hidden) return roomList(false);
+    $('rooms').replaceChildren(...home.rooms.map(r => { const b = document.createElement('button'); b.textContent = r.name; b.onclick = () => { roomList(false); if (!home.goRoom(r)) toast('Não dá para chegar lá daqui'); }; return b; })); roomList(true);
+  };
   // Sai de casa: larga o equipamento na neve, calça e desce a montanha
   function leaveHome({ gear, x, d }) {
     pick.gear = gear; store.set('escolhas', pick); drawOptions(); house = home.group; home.sleep(); home = null; world.scene.remove(rider.root); rider = K.makeRider(pick.who, gear, world.env); world.scene.add(rider.root);
@@ -284,7 +289,7 @@
     if (state === 'rescue') { story.step(dt, camera.aspect); return; }
     if (state === 'home') {
       const k = n => keys.has(n) ? 1 : 0, s = { x: K.clamp(stick.x + k('right') - k('left'), -1, 1), y: K.clamp(stick.y + k('up') - k('down'), -1, 1) };
-      home.step(dt, s, camera); if (state !== 'home') return; if (s.x || s.y) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
+      home.step(dt, s, camera); if (state !== 'home') return; if (s.x || s.y || home.walking) walked += dt; if (walked > 2.5) $('homeHint').style.opacity = 0; world.update(dt, clock, camera, home.pos); return;
     }
     if (storyAt && clock >= storyAt && state === 'run') { startStory(); story.step(dt, camera.aspect); return; }
     if (state === 'count') {
@@ -428,16 +433,23 @@
   });
   addEventListener('keyup', e => keys.delete(names[e.code]));
   const view = $('view');
-  // Em casa: arrastar a tela gira a câmera, o círculo anda
-  const looks = new Map();
-  view.addEventListener('pointerdown', e => { if (state === 'home') looks.set(e.pointerId, [e.clientX, e.clientY]); });
-  view.addEventListener('pointermove', e => { const a = looks.get(e.pointerId); if (!a || state !== 'home') return; home.turn((e.clientX - a[0]) * .0065, (e.clientY - a[1]) * .004); looks.set(e.pointerId, [e.clientX, e.clientY]); });
-  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => looks.delete(e.pointerId));
-  const pad = $('stick'); let finger = null;
-  const drag = e => { if (e.pointerId !== finger) return; const r = pad.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / 50, y = (r.top + r.height / 2 - e.clientY) / 50, l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob(); };
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); finger = e.pointerId; try { pad.setPointerCapture(finger); } catch {} drag(e); });
-  pad.addEventListener('pointermove', drag);
-  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => { if (e.pointerId === finger) { finger = null; stick.x = stick.y = 0; knob(); } });
+  // Em casa: toque rápido anda até o ponto; deslizar na esquerda é o controle de andar; deslizar na direita (ou o mouse) gira a câmera
+  const looks = new Map(), pad = $('stick'); let finger = null, cx = 0, cy = 0;
+  const lift = () => { finger = null; stick.x = stick.y = 0; pad.style.left = pad.style.top = pad.style.bottom = ''; pad.classList.remove('on'); knob(); };
+  const drag = e => { const R = 46, x = e.clientX - cx, y = cy - e.clientY, n = Math.hypot(x, y); if (n > R * 1.5) { cx += x * (1 - R * 1.5 / n); cy -= y * (1 - R * 1.5 / n); } const k = Math.max(R, n); stick.x = x / k; stick.y = y / k; if (Math.hypot(stick.x, stick.y) < .16) stick.x = stick.y = 0; knob(); };
+  function hold(e, fixed) { finger = e.pointerId; const r = pad.getBoundingClientRect(); if (fixed) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; } else { cx = e.clientX; cy = e.clientY; pad.style.left = cx - r.width / 2 + 'px'; pad.style.top = cy - r.height / 2 + 'px'; pad.style.bottom = 'auto'; } pad.classList.add('on'); }
+  view.addEventListener('pointerdown', e => { if (state !== 'home') return; roomList(false); looks.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), walk: e.pointerType !== 'mouse' && finger === null && e.clientX < innerWidth * .46 && e.clientY > innerHeight * .3 }); });
+  view.addEventListener('pointermove', e => {
+    if (e.pointerId === finger) return drag(e);
+    const a = looks.get(e.pointerId); if (!a || state !== 'home') return; if (!a.moved && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 9) return;
+    a.moved = true; if (a.walk && finger === null) { hold({ pointerId: e.pointerId, clientX: a.x0, clientY: a.y0 }); return drag(e); }
+    home.turn((e.clientX - a.x) * .0062, (e.clientY - a.y) * .004); a.x = e.clientX; a.y = e.clientY;
+  });
+  view.addEventListener('pointerup', e => { const a = looks.get(e.pointerId); if (a && !a.moved && state === 'home' && performance.now() - a.t < 450) home.tap(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, camera); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => { looks.delete(e.pointerId); if (e.pointerId === finger) lift(); });
+  pad.addEventListener('pointerdown', e => { e.preventDefault(); if (state !== 'home') return; try { pad.setPointerCapture(e.pointerId); } catch {} hold(e, true); drag(e); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === finger) drag(e); });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, e => { if (e.pointerId === finger) lift(); });
   view.addEventListener('pointerdown', e => { touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); try { view.setPointerCapture(e.pointerId); } catch {} });
   view.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(n, e => touches.delete(e.pointerId));

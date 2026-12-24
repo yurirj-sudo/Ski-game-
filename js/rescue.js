@@ -27,28 +27,37 @@
   // ---------- posturas ----------
   const hang = (S, i, s, x, y, z) => S.hand[i].set(s * x, y, z);
   function base(r) { const S = r.S; S.free = false; S.bend.identity(); S.look.identity(); r.turnTo(S.q, 0); r.poles?.forEach(p => { if (p.parent === r.body) p.visible = false; }); return S; }
-  // Passada tirada do deslocamento real: o pé fica cravado no chão enquanto o corpo passa por cima, sem patinar
+  // Passada tirada do deslocamento real: a captura de movimento avança conforme o corpo anda, então o pé apoiado não patina
   function gait(r, t) {
-    const p = r.root.position, g = r.gait ||= { x: p.x, y: p.y, z: p.z, t, phase: Math.random(), v: 0 }, dt = t - g.t; if (dt <= 0) return g;
+    const p = r.root.position, L = r.LEG * r.root.scale.x, G = K.gait, g = r.gait ||= { x: p.x, y: p.y, z: p.z, t, phase: Math.random(), v: 0, run: 0, amp: 1 }, dt = t - g.t; if (dt <= 0) return g;
     const d = Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z), v = d > .6 ? 0 : d / dt; g.v += (v - g.v) * (1 - Math.exp(-dt * 9)); g.x = p.x; g.y = p.y; g.z = p.z; g.t = t;
-    g.run = smooth(2.1, 3.1, g.v); g.cycle = mix(.62 + g.v * .56, .9 + g.v * .55, g.run) * r.root.scale.x * r.u; if (d < .6) g.phase += d / g.cycle; return g;
+    const legs = g.v / L; g.run = smooth(2.3, 3.2, legs); g.amp = mix(clamp(.52 + .42 * legs, .5, 1.22), clamp(.35 + .15 * legs, .6, 1.1), g.run); g.cycle = mix(G.walk.cycle, G.run.cycle, g.run) * L * g.amp; if (d < .6) g.phase += d / g.cycle; return g;
   }
+  // Mistura as capturas de andar e correr na fase pedida. Cada linha: quadril, giros da pelve, da coluna e da cabeça; depois, por lado, pé, sola, joelho, mão e cotovelo
+  const mocap = new Float64Array(47), QUADS = [3, 7, 11, 18, 34];
+  function step01(phase, run) {
+    const G = K.gait, N = G.walk.rows.length, q = ((phase % 1) + 1) % 1 * N, i = Math.floor(q), f = q - i, get = (c, k) => { const a = c.rows[i][k], b = c.rows[(i + 1) % N][k]; return a + (b - a) * f; };
+    for (let k = 0; k < 47; k++) mocap[k] = run < .001 ? get(G.walk, k) : run > .999 ? get(G.run, k) : mix(get(G.walk, k), get(G.run, k), run);
+    for (const k of QUADS) { const l = Math.hypot(mocap[k], mocap[k + 1], mocap[k + 2], mocap[k + 3]) || 1; for (let e = 0; e < 4; e++) mocap[k + e] /= l; } return mocap;
+  }
+  const qm = new T.Quaternion(), vm = V();
   // Parado, andando ou correndo, conforme o quanto r.root se move. arms: solto, acenar, telefone, frente (segurando algo), prancheta, muletas, festa
   function stand(r, t, { arms = 'solto', look = 0, nod = 0, floor = null, cast = false } = {}) {
-    const S = base(r), u = r.u, g = gait(r, t), w = smooth(.08, .7, g.v), run = g.run || 0, duty = mix(.62, .38, run), A = Math.min(.36 * u, duty * (g.cycle || 1) / 2 / r.root.scale.x), sway = 1 - w, seed = r.seed ??= Math.random() * 9, k = t + seed, TAU = Math.PI * 2;
-    const ph = g.phase, bob = Math.cos(ph * TAU * 2 + (run > .5 ? 2.4 : .35)), twist = Math.cos(ph * TAU), rest = Math.sin(k * .45) * sway;
-    S.hip.set((Math.sin(ph * TAU) * -.022 * w + rest * .022) * u, r.sole + r.LEG * (.985 - w * mix(.035, .085, run) - Math.abs(rest) * .006) + bob * mix(.014, .034, run) * w * u, 0);
-    r.turnTo(S.q, -.02 - w * mix(.03, .14, run), twist * .13 * w, Math.sin(ph * TAU) * .035 * w + rest * .03); r.turnTo(S.bend, -.05 - run * .1 * w + Math.sin(k * 1.5) * .012, -twist * .26 * w, -Math.sin(ph * TAU) * .03 * w - rest * .045); r.turnTo(S.look, .05 + run * .16 * w - nod, look + twist * .12 * w + Math.sin(k * .37) * .1 * sway);
+    const S = base(r), u = r.u, g = gait(r, t), w = smooth(.05, .55, g.v), sway = 1 - w, seed = r.seed ??= Math.random() * 9, k = t + seed, TAU = Math.PI * 2, ph = g.phase, rest = Math.sin(k * .45) * sway;
+    S.hip.set(rest * .022 * u, r.sole + r.LEG * (.985 - Math.abs(rest) * .006), 0);
+    r.turnTo(S.q, -.02, 0, rest * .03); r.turnTo(S.bend, -.05 + Math.sin(k * 1.5) * .012, 0, -rest * .045); r.turnTo(S.look, .05 - nod, look + Math.sin(k * .37) * .1 * sway);
+    const M = w > 0 ? step01(ph, g.run) : null, turn = (q, k, e = w) => q.slerp(qm.set(M[k + 1], M[k + 2], M[k + 3], M[k]), e), arm = (r.reach ??= r.bone.armL.position.distanceTo(r.bone.foreL.position) + r.bone.foreL.position.distanceTo(r.bone.handL.position)) || .53 * u;
+    if (M) { S.hip.lerp(vm.set(M[0] * r.LEG, r.sole + M[1] * r.LEG * mix(1, .99, g.run), M[2] * r.LEG), w); turn(S.q, 3); turn(S.bend, 7); if (!look) turn(S.look, 11, w * .6); }
     let low = 0;
     [-1, 1].forEach((s, i) => {
-      const c = (ph + i * .5) % 1; let z, y = 0, pitch = 0;
-      if (c < duty) { const q = c / duty, off = smooth(.55, 1, q); z = mix(-A, A, q); pitch = .3 * (1 - smooth(0, .16, q)) - off * .8; y = off * .095 * u; } // apoia o calcanhar, rola e sai pela ponta
-      else { const q = (c - duty) / (1 - duty); z = mix(A, -A, q * q * (3 - 2 * q)); pitch = mix(-.8, .3, smooth(.1, .95, q)); y = (.095 * (1 - q) + Math.sin(Math.PI * Math.min(1, q * 1.1)) * mix(.045, .24, run)) * u; }
-      if (cast && i) { z *= .4; pitch = 0; y = (.05 + .06 * w) * u; }
-      S.foot[i].set(s * mix(.105, .068, w) * u, r.sole + y * w, z * w - (i ? .03 : 0) * sway * u); S.knee[i].set(s * .1, 0, -1); r.turnTo(S.sole[i], pitch * w, -s * mix(.2, .07, w));
+      const o = 15 + i * 16;
+      S.foot[i].set(s * .105 * u, r.sole, (i ? -.03 : 0) * u); S.knee[i].set(s * .1, 0, -1); r.turnTo(S.sole[i], 0, -s * .2);
+      hang(S, i, s, .075 * u, (-.5 + Math.sin(k * 1.5) * .004) * u, -.05 * u); S.elbow[i].set(s * .45, -.25, 1);
+      if (M) {
+        const only = cast && i ? .4 : 1; S.foot[i].lerp(vm.set(M[o] * r.LEG, r.sole + M[o + 1] * r.LEG * mix(1, g.amp, .7) * only + (only < 1 ? .05 * u : 0), M[o + 2] * r.LEG * g.amp * only), w); if (only === 1) turn(S.sole[i], o + 3); S.knee[i].lerp(vm.set(M[o + 7], M[o + 8], M[o + 9]).multiplyScalar(8), w); if (S.knee[i].z > -.05) S.knee[i].z = -.05;
+        S.hand[i].lerp(vm.set(M[o + 10] * arm + s * .025 * u, M[o + 11] * arm, M[o + 12] * arm * mix(.7, 1, g.amp)), w); S.elbow[i].lerp(vm.set(M[o + 13] + s * .02, M[o + 14], M[o + 15] + .03).multiplyScalar(8), w);
+      }
       if (floor) { const h = floor(r, S.foot[i]); S.foot[i].y += h; low = Math.min(low, h); }
-      const swing = Math.cos(c * TAU); // braço vai ao contrário da perna do mesmo lado
-      hang(S, i, s, mix(.075, .05 - run * .06, w) * u, (mix(-.5, mix(-.485, -.27, run), w) + (swing < 0 ? -swing * .07 * w : 0) + Math.sin(k * 1.5) * .004) * u, (mix(-.05, -.06 - run * .13, w) + swing * mix(.19, .2, run) * w) * u); S.elbow[i].set(s * .45, -.25, 1);
       if (arms === 'acenar') { hang(S, i, s, (i ? .16 + Math.sin(k * 6) * .17 : .06) * u, (i ? .47 : -.47) * u, -.1 * u); S.elbow[i].set(s, .1, .3); }
       if (arms === 'festa') { hang(S, i, s, (.1 + Math.sin(k * 5 + i) * .05) * u, (.4 + Math.abs(Math.sin(k * 5)) * .08) * u, -.12 * u); S.elbow[i].set(s, 0, .2); }
       if (arms === 'frente') hang(S, i, s, .02 * u, -.46 * u, -.2 * u);

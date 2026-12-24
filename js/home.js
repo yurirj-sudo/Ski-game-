@@ -1,4 +1,4 @@
-// A mansão moderna no alto da montanha: o jogador anda por ela, descansa, pega o equipamento e sai esquiando pela porta.
+// A mansão moderna no alto da montanha: construção, móveis e o que dá para fazer em cada canto. Quem anda por ela está em js/walk.js.
 // Coordenadas: x para a direita, z para o fundo da casa. A frente de vidro (z = 4) olha para a descida (z negativo).
 (() => {
   const T = THREE, K = SKI, { V, mat, box, tube, add, soft, drawn, wall, mix, clean, legWrap, hang, base } = K.kit, { smooth, clamp } = K, { stand, sit, lie, kneel } = K.pose, TAU = Math.PI * 2;
@@ -61,7 +61,7 @@
   // Esqui e prancha soltos, para o armário e para carregar
   const ski = (hard, black, c, stripe, len = 1.72) => { const g = new T.Group(), s = new T.Shape(), side = [[0, 0], [0, .86], [.012, .92], [.04, .965], [.09, 1]]; side.forEach(([z, y], i) => s[i ? 'lineTo' : 'moveTo'](-z, y * len)); [...side].reverse().forEach(([z, y]) => s.lineTo(-z - .016, y * len - .002)); const e = new T.ExtrudeGeometry(s, { depth: .072, bevelSize: .004, bevelThickness: .008, bevelSegments: 2 }); e.translate(0, 0, -.036); e.rotateY(Math.PI / 2); add(g, e, hard(c)); add(g, box(.03, len * .8, .003), hard(stripe), 0, len * .43, .021); add(g, box(.055, .1, .045), black, 0, len * .44, .04); add(g, box(.055, .08, .045), black, 0, len * .62, .04); return g; }, board = (hard, black, c, top) => { const g = new T.Group(); add(g, soft(.3, 1.52, .03, .148), hard(c), 0, .76, 0); add(g, soft(.2, 1.1, .008, .09), hard(top), 0, .76, .018); for (const y of [.5, 1.02]) { add(g, box(.24, .07, .06), black, 0, y, .05); add(g, soft(.2, .1, .09, .03), black, 0, y + .1, .07); } return g; };
 
-  const FRONT = 4, BACK = 18, SIDE = 13, TOP = 3.3, UP = .12, WEEKS = 6;
+  const FRONT = 4, BACK = 18, SIDE = 13, TOP = 3.3, UP = .12;
   // Paredes [x0, z0, x1, z1]: barram o jogador e a câmera
   const WALLS = [[-13.2, BACK, 13.2, 18.3], [-13.3, 3.9, -13, 18.3], [13, 3.9, 13.3, 18.3], [-13, 3.9, -1.7, 4.1], [1.7, 3.9, 13, 4.1], [2.9, 4, 3.1, 9.3], [2.9, 10.9, 3.1, 12.9], [2.9, 16.9, 3.1, BACK], [3, 11.95, 10.9, 12.1], [12.2, 11.95, 13, 12.1], [8.2, 12, 8.4, BACK]];
   // Móveis: barram só o jogador. O quinto valor marca os altos, que barram também a câmera
@@ -131,106 +131,34 @@
     // ---------- varanda: banheira quente, espreguiçadeiras e fogo ----------
     const HOT = V(-9.5, 0, 2.05); add(g, tube(1.15, .72, 34), walnut, HOT.x, .3, HOT.z); { const r = add(g, new T.TorusGeometry(1.08, .09, 10, 40), black, HOT.x, .68, HOT.z, Math.PI / 2); r.castShadow = false; } const water = quiet(add(g, new T.CircleGeometry(1.03, 36), mat('#6fd6e2', .06, 0, { emissive: '#2aa3b5', emissiveIntensity: .5, transparent: true, opacity: .82, envMap: env }), HOT.x, .675, HOT.z, -Math.PI / 2)), vapor = drawn(64, 64, c => blur(c, 32, 32, 31, 'rgba(255,255,255,.5)', 'rgba(255,255,255,0)')), steam = Array.from({ length: 9 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map: vapor, transparent: true, depthWrite: false })); s.userData = i; g.add(s); return s; });
     S(1.3, .34, 1.2, .03, concrete, 7.55, .15, 2); const pit = fire(g, 7.55, .32, 2, .6, .5); for (const [x, a] of [[5.6, -.5], [9.6, .5]]) { const q = new T.Group(); q.position.set(x, 0, 2.2); q.rotation.y = a; g.add(q); add(q, soft(.66, .1, 1.2, .04), cream, 0, .34, -.25); add(q, soft(.66, .1, .8, .04), cream, 0, .56, .58, -.75); for (const s of [-1, 1]) rod(q, [s * .3, .28, -.8], [s * .3, .28, .5], .02, black); for (const s of [-1, 1]) for (const z of [-.7, .4]) rod(q, [s * .3, 0, z], [s * .3, .28, z], .018, black); add(q, soft(.6, .06, .5, .025), mat('#c56a3a', 1), 0, .42, -.55); } for (const x of [-13.4, -4, 4.2, 13.4]) { B(.1, .5, .1, black, x, .22, .05); quiet(B(.11, .08, .11, glow('#ffe0a8', 1.8), x, .42, .05)); } many(g, new T.IcosahedronGeometry(1, 3), snowy, Array.from({ length: 16 }, (_, i) => { const s = i % 2 ? 1 : -1, k = Math.floor(i / 2); return [s * (4.4 + k * 1.5), -.16, -1.1 + Math.sin(i * 2.1) * .25, 0, i, 0, [1.1, .32 + Math.sin(i) * .08, .75]]; }));
-    const lamp = new T.PointLight('#ffe3bd', 9, 14, 1.3); lamp.position.set(-6, 2.7, 10); g.add(lamp);
+    const lamp = new T.PointLight('#ffe3bd', 7, 14, 1.1); lamp.position.set(-6, 1.9, 10); g.add(lamp);
 
     const on = { fire: true, tv: false }; let tvAt = -1; drawTV(0);
+    // Descanso: onde fica o corpo, a postura e a câmera. Coisas para fazer: ponto, alcance, nome do botão e efeito
+    const cama = { x: 11.62, y: .54, z: 8.05, turn: Math.PI / 2, out: [9.9, 7.2], kind: 'deitar', cam: [-1.0, 3.0, .5], aim: .45 }, sofa = { x: -7.35, y: 0, z: 9.05, turn: Math.PI / 2, out: [-8.6, 7.3], kind: 'sofa', seat: .43, cam: [1.95, 2.6, .3], aim: .85 }, banheira = { x: -9.5, y: -.02, z: 2.45, turn: 0, out: [-7.6, 1.9], kind: 'sentar', seat: .3, cam: [.95, 2.1, .3], aim: .95 }, banho = { x: 10.25, y: .1, z: 16, turn: Math.PI / 2, out: [10.2, 14.9], kind: 'sentar', seat: .12, cam: [.7, 2.2, .45], aim: .6 };
+    const tele = { x: -11, z: 9, r: 1.9, at: [-12.2, 2.1, 9], name: () => on.tv ? 'Desligar a TV' : 'Ligar a TV', do: () => { on.tv = !on.tv; K.sound.shutter(); } }; sofa.extra = [tele];
+    const spots = [
+      { x: 10, z: 8.05, r: 1.6, at: [11.2, 1.0, 8.05], name: 'Deitar', free: true, do: c => c.settle(cama) }, { x: 5.6, z: 10.9, r: 1.5, at: [5.6, 1.2, 11.5], name: c => c.gear === 'esqui' ? 'Guardar esquis' : 'Pegar esquis', do: c => c.grab('esqui') }, { x: 7.75, z: 10.9, r: 1.45, at: [7.75, 1.2, 11.5], name: c => c.gear === 'snowboard' ? 'Guardar snowboard' : 'Pegar snowboard', do: c => c.grab('snowboard') }, { x: 9.5, z: 10.9, r: 1.2, at: [9.5, 1.5, 11.5], name: 'Trocar de roupa', do: c => c.hooks.shop() },
+      { x: -8.6, z: 8.2, r: 2.0, at: [-7.4, .8, 9], name: 'Sentar no sofá', free: true, do: c => c.settle(sofa) }, tele, { x: -11.4, z: 9.4, r: 1.6, at: [-12.2, .7, 9.8], name: () => on.fire ? 'Apagar a lareira' : 'Acender a lareira', do: () => { on.fire = !on.fire; K.sound.push(); } },
+      { x: -10.35, z: 6.0, r: 1.5, at: [-11.2, .6, 6], name: 'Fazer carinho', free: true, do: c => c.pet(-10.35, 6.0, Math.PI / 2) },
+      { x: -5.75, z: 14.3, r: 2.0, at: [-5.75, 1.25, 14.95], name: 'Tomar chocolate quente', free: true, do: c => c.sip(-5.75, 14.3, Math.PI, mug) },
+      { x: 4.75, z: 13.62, r: 1.9, at: [5.8, 1.1, 14.6], name: 'Jogar sinuca', free: true, do: c => c.cueShot(4.75, 13.62, Math.PI, [4.95, .93, 14.0], cue, shoot) }, { x: 10.4, z: 14.6, r: 1.4, at: [10, .9, 16], name: 'Tomar banho', free: true, do: c => c.settle(banho) }, { x: -8, z: 1.9, r: 1.6, at: [-9.3, 1, 2], name: 'Entrar na banheira', free: true, do: c => c.settle(banheira) },
+    ];
     return {
-      g, on, rackSkis, rackBoards, balls, cue, shoot, quilt, throwB, mug, TUB, HOT, hard, black, clothes: cream,
+      g, on, hard, black, spots, up: UP, lounge: cama,
+      levels: [{ y: 0, top: TOP, walls: WALLS, things: THINGS }], stairs: [], box: [-14.3, -13, 14.3, 17.7], front: FRONT, start: [-.4, 7.4],
+      low: (x, z) => (Math.abs(x - 3) < .45 && z < 11.2) || (Math.abs(z - 12.03) < .4 && x > 10.8) || (Math.abs(z - FRONT) < .4 && Math.abs(x) < 1.8),
+      rooms: [{ name: 'Sala', x: -9, z: 8.1 }, { name: 'Quarto', x: 8, z: 9 }, { name: 'Armário dos esquis', x: 6.6, z: 10.6 }, { name: 'Cozinha', x: -5.2, z: 14 }, { name: 'Sala de jogos', x: 5.8, z: 13.3 }, { name: 'Banheiro', x: 11, z: 14 }, { name: 'Varanda', x: -7, z: 2 }, { name: 'Porta de saída', x: 0, z: -1.6 }],
       update(t, dt, p) {
         const near = Math.hypot(p.x, p.z - FRONT) < 2.5 ? 1 : 0; leaves.forEach((q, i) => { const s = i ? 1 : -1; q.position.x += (s * (.85 + near * 1.55) - q.position.x) * (1 - Math.exp(-dt * 5)); });
         flames.forEach((f, i) => { f.value = t + i * 7; }); pit.value = t + 3; fires.forEach(f => { if (f.isMesh && f.material.isShaderMaterial) f.visible = on.fire; }); blaze.intensity = on.fire ? 9 + Math.sin(t * 11) * .9 + Math.sin(t * 23) * .7 : 0; wag(t); roll(dt);
         tv.material.color.set(on.tv ? '#ffffff' : '#14161a'); if (on.tv && t > tvAt) { tvAt = t + .066; drawTV(t); }
-        const room = p.z < FRONT ? [0, 3] : p.x < 3 ? [clamp(p.x, -9, 0), clamp(p.z, 7, 15)] : p.z < 12 ? [8, 8] : p.x < 8.3 ? [5.8, 15] : [10.7, 15]; lamp.position.x += (room[0] - lamp.position.x) * (1 - Math.exp(-dt * 4)); lamp.position.z += (room[1] - lamp.position.z) * (1 - Math.exp(-dt * 4)); lamp.intensity = 9;
+        const room = p.z < FRONT ? [0, 3] : p.x < 3 ? [clamp(p.x, -9, 0), clamp(p.z, 7, 15)] : p.z < 12 ? [8, 8] : p.x < 8.3 ? [5.8, 15] : [10.7, 15]; lamp.position.x += (room[0] - lamp.position.x) * (1 - Math.exp(-dt * 4)); lamp.position.z += (room[1] - lamp.position.z) * (1 - Math.exp(-dt * 4)); lamp.intensity = 7;
         steam.forEach(s => { const i = s.userData, u = (t * .22 + i / 9) % 1; s.position.set(HOT.x + Math.sin(i * 2.3) * .7, .7 + u * 1.3, HOT.z + Math.cos(i * 3.1) * .7); s.scale.setScalar(.4 + u * .8); s.material.opacity = (1 - u) * .5 * smooth(0, .2, u); });
       },
-      dark() { blaze.intensity = lamp.intensity = 0; }, lamp,
+      dark() { blaze.intensity = lamp.intensity = 0; },
     };
   }
-
-  // ---------- o jogador em casa ----------
-  // hurt: chega de gesso e muletas. hooks: { onActions, onLeg, onNight, toast, shop, leave }
-  K.makeHome = function ({ world, who, hurt, at = null }, hooks) {
-    const house = build(world), scene = world.scene, ground = world.ground, tall = [...WALLS, ...THINGS.filter(b => b[4])], solid = [...WALLS, ...THINGS]; scene.add(house.g);
-    const p = V(...(at || [-.4, 0, 7.4])), leg = { hurt, week: hurt ? 0 : WEEKS }; let yaw = 0, face = 0, tilt = .16, hero, cast, sticks, load = null, gear = null, rest = null, busy = null, clock = 0, looked = 0, shown = null, speed = 0, dist = 3;
-    const eye = V(), aim = V(), look = V(), hold = V(), night = v => hooks.onNight(v);
-    const ribs = o => { scene.remove(o.root); o.root.traverse(m => { m.skeleton?.dispose(); for (const x of [m.material].flat()) x?.dispose?.(); }); };
-    function dress() {
-      if (hero) ribs(hero); hero = K.makeRider(who, null, world.env, gear ? K.wallet.look(who, gear) : K.people.casa, { helmet: gear ? true : null, pack: false }); scene.add(hero.root); cast = sticks = load = null;
-      if (leg.hurt) { cast = legWrap(hero, 'gesso'); hero.boots[1].g.visible = false; }
-      if (gear) { const L = K.wallet.look(who, gear), u = hero.u; load = new T.Group(); hero.body.add(load); if (gear === 'snowboard') { const b = board(house.hard, house.black, L.board || '#3b2a7a', L.boardTop || '#ff7a2f'); b.scale.setScalar(u * .95); b.position.y = -.72 * u; load.add(b); } else for (const s of [-.045, .045]) { const b = ski(house.hard, house.black, L.skis || '#d8dce2', L.stripe || '#20242e', 1.6); b.scale.setScalar(u * .95); b.position.set(s * u, -.62 * u, 0); load.add(b); } }
-    }
-    let poles = null; function setPoles(on) { if (on && !poles) { const before = hero.body.children.length; poles = crutches(hero); poles.parts = hero.body.children.slice(before); poles.of = hero; } if (poles && poles.of !== hero) { poles = null; return on && setPoles(true); } if (poles) { poles.parts.forEach(o => { o.visible = on; }); if (on) poles(); } }
-    dress(); hero.root.rotation.y = 0;
-
-    // Posições de descanso: onde fica o corpo, para onde olha e a postura
-    const seatK = () => hero.root.scale.x, u = () => hero.u;
-    const lounge = (t, seat, up) => { const S = base(hero), k = seatK(), h = seat / k; S.hip.set(0, h + .1 * u(), .04 * u()); hero.turnTo(S.q, .2); hero.turnTo(S.bend, -.12 + Math.sin(t * 1.6) * .012); hero.turnTo(S.look, -.04, Math.sin(t * .5) * .15); [-1, 1].forEach((s, i) => { const raised = up && i; S.foot[i].set(s * .11 * u(), raised ? (seat + .06) / k : Math.max(hero.sole, h + .1 * u() - hero.LEG * .72), raised ? -hero.LEG * .96 : -.44 * u()); S.knee[i].set(s * .15, .9, raised ? 0 : -1); hero.turnTo(S.sole[i], raised ? 1.2 : 0, 0); S.hand[i].set(s * .25 * u(), h + .2 * u(), -.2 * u()); S.elbow[i].set(s, -.5, .4); }); S.free = true; hero.solve(S); };
-    const RESTS = {
-      cama: { x: 11.62, y: .54, z: 8.05, turn: Math.PI / 2, out: [9.9, 7.2], pose: t => lie(hero, t, { raise: .35, hurt: 0, broken: leg.hurt }), cam: [-1.0, 3.0, .5], aim: .45, name: 'Deitado na sua cama' },
-      sofa: { x: -7.35, y: 0, z: 9.05, turn: Math.PI / 2, out: [-8.6, 7.3], pose: t => lounge(t, .43, leg.hurt), cam: [1.95, 2.6, .3], aim: .85, name: 'Relaxando no sofá' },
-      banheira: { x: HOTX(), y: -.02, z: 2.45, turn: 0, out: [-7.6, 1.9], pose: t => { sit(hero, t, { seat: .3 / seatK(), nod: 0, look: Math.sin(t * .3) * .3 }); }, cam: [.95, 2.1, .3], aim: .95, name: 'Na banheira quente, de frente para a montanha' },
-      banho: { x: 10.25, y: .1, z: 16, turn: Math.PI / 2, out: [10.2, 14.9], pose: t => sit(hero, t, { seat: .12 / seatK(), nod: 0 }), cam: [.7, 2.2, .45], aim: .6, name: 'Banho quente' },
-    };
-    function HOTX() { return -9.5; }
-    const settle = id => { rest = RESTS[id]; rest.id = id; rest.t = 0; hero.root.position.set(rest.x, rest.y + UP, rest.z); hero.root.rotation.y = rest.turn; yaw = rest.cam[0]; tilt = rest.cam[2]; dist = rest.cam[1]; K.sound.push(); }, rise = () => { p.set(rest.out[0], 0, rest.out[1]); face = yaw = hero.root.rotation.y; rest = null; night(0); };
-    const play = (time, x, z, turn, pose, done) => { busy = { t: 0, time, pose, done }; if (x !== null) { p.x = x; p.z = z; } if (turn !== null) face = turn; };
-    const grab = kind => { if (leg.hurt) return hooks.toast('Primeiro a perna precisa sarar'); gear = gear === kind ? null : kind; dress(); hooks.toast(gear ? (gear === 'esqui' ? 'Esquis no ombro. Agora é só sair pela porta' : 'Prancha na mão. Agora é só sair pela porta') : 'Guardado no armário'); K.sound.cash(); };
-    const heal = () => { leg.week = WEEKS; if (!leg.hurt) return; leg.hurt = false; dress(); K.sound.bonus(); hooks.toast('Perna nova! O gesso saiu'); hooks.onLeg(null); };
-    // Tudo que dá para fazer: ponto, alcance, nome do botão e efeito
-    const SPOTS = [
-      { x: 10, z: 8.05, r: 1.6, name: () => 'Deitar', free: true, do: () => settle('cama') }, { x: 5.6, z: 10.9, r: 1.5, name: () => gear === 'esqui' ? 'Guardar esquis' : 'Pegar esquis', do: () => grab('esqui') }, { x: 7.75, z: 10.9, r: 1.45, name: () => gear === 'snowboard' ? 'Guardar snowboard' : 'Pegar snowboard', do: () => grab('snowboard') }, { x: 9.5, z: 10.9, r: 1.2, name: () => 'Trocar de roupa', do: () => hooks.shop() },
-      { x: -8.6, z: 8.2, r: 2.0, name: () => 'Sentar no sofá', free: true, do: () => settle('sofa') }, { x: -11, z: 9, r: 1.9, name: () => house.on.tv ? 'Desligar a TV' : 'Ligar a TV', do: () => { house.on.tv = !house.on.tv; K.sound.shutter(); } }, { x: -11.4, z: 9.4, r: 1.6, name: () => house.on.fire ? 'Apagar a lareira' : 'Acender a lareira', do: () => { house.on.fire = !house.on.fire; K.sound.push(); } },
-      { x: -10.6, z: 6.0, r: 1.5, name: () => 'Fazer carinho', free: true, do: () => play(2.6, -10.35, 6.0, Math.PI / 2, (t, q) => kneel(hero, t, { down: Math.min(1, q * 5, (1 - q) * 5), lean: .9, reach: [[-.12, .34 + Math.sin(t * 7) * .02, -.55], [.12, .36, -.55 + Math.sin(t * 7) * .05]] })) },
-      { x: -7.4, z: 13.9, r: 2.2, name: () => 'Tomar chocolate quente', free: true, do: () => play(3.2, -5.75, 14.3, Math.PI, (t, q) => { stand(hero, t, {}); const S = hero.S, e = smooth(.05, .3, q) * (1 - smooth(.8, 1, q)); S.hand[1].lerp(hold.set(-.13 * u(), (.12 + Math.sin(q * 9) * .03) * u(), -.24 * u()), e); S.elbow[1].set(.8, -.8, 0); hero.solve(S); house.mug.visible = e < .4; }, () => { house.mug.visible = true; hooks.toast('Que delícia!'); }) },
-      { x: 5.8, z: 13.5, r: 1.9, name: () => 'Jogar sinuca', free: true, do: () => play(1.8, 4.75, 13.62, Math.PI, null) }, { x: 10.4, z: 14.6, r: 1.4, name: () => 'Tomar banho', free: true, do: () => settle('banho') }, { x: -8, z: 1.9, r: 1.6, name: () => 'Entrar na banheira', free: true, do: () => settle('banheira') },
-      { x: 0, z: -1.6, r: 6, out: true, name: () => gear === 'snowboard' ? 'Calçar e descer' : 'Calçar e descer', when: () => gear && !leg.hurt && p.z < -.5, main: true, do: () => hooks.leave({ gear, x: p.x, d: -p.z }) },
-    ];
-    function actions() {
-      if (busy) return []; if (rest) return [{ name: 'Levantar', main: !leg.hurt, do: rise }, ...(rest.id === 'sofa' ? [{ name: house.on.tv ? 'Desligar a TV' : 'Ligar a TV', do: SPOTS[5].do }] : [])];
-      const list = SPOTS.map(s => ({ s, d: Math.hypot(p.x - s.x, p.z - s.z) })).filter(({ s, d }) => d < s.r && (s.when ? s.when() : Math.sign(p.z - FRONT) === Math.sign(s.z - FRONT) && clear(s)) && !(s.free && gear)).sort((a, b) => a.d - b.d).slice(0, 3).map(({ s }) => ({ name: s.name(), main: s.main, do: s.do }));
-      return list;
-    }
-    // Não oferece o que está do outro lado da parede
-    const clear = s => { for (let i = 1; i < 8; i++) { const x = mix(p.x, s.x, i / 8), z = mix(p.z, s.z, i / 8); if (WALLS.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])) return false; } return true; };
-    function push() { const R = .3; for (let k = 0; k < 2; k++) for (const [x0, z0, x1, z1] of solid) { const cx = clamp(p.x, x0, x1), cz = clamp(p.z, z0, z1), dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d >= R) continue; if (d > 1e-5) { p.x = cx + dx / d * R; p.z = cz + dz / d * R; } else { const out = [[p.x - x0, -1, 0], [x1 - p.x, 1, 0], [p.z - z0, 0, -1], [z1 - p.z, 0, 1]].sort((a, b) => a[0] - b[0])[0]; p.x += out[1] * (out[0] + R); p.z += out[2] * (out[0] + R); } } p.x = clamp(p.x, -14.3, 14.3); p.z = clamp(p.z, -13, 17.7); }
-    const level = z => z > .1 ? UP : mix(Math.max(-.02, ground(p.x, -z)), UP, smooth(-1.1, .1, z));
-    function camera(cam, dt, snap) {
-      const h = K.characters[who].height, r = rest, tx = r ? r.x : p.x, tz = r ? r.z : p.z, ty = r ? r.y + UP + r.aim : p.y + h * (.78 + tilt * .1), want = r ? r.cam[1] : (cam.aspect < .8 ? 3.3 : 3.0) * mix(.8, 1, smooth(1, 1.75, h)); aim.set(tx, ty, tz);
-      const cy = Math.cos(tilt), dx = Math.sin(yaw) * cy, dz = Math.cos(yaw) * cy; let room = want; for (let i = 2; i <= 16; i++) { const q = want * i / 16, x = tx + dx * q, z = tz + dz * q; if (tall.some(b => x > b[0] - .22 && x < b[2] + .22 && z > b[1] - .22 && z < b[3] + .22)) { room = want * (i - 1) / 16; break; } }
-      dist = snap ? room : room < dist ? dist + (room - dist) * (1 - Math.exp(-dt * 18)) : dist + (room - dist) * (1 - Math.exp(-dt * 3)); const inside = tz + dz * dist > .8; eye.set(tx + dx * dist, ty + Math.sin(tilt) * dist + (want - dist) * .22 + (r ? 0 : h * .12), tz + dz * dist); if (inside) eye.y = Math.min(eye.y, TOP + UP - .16); eye.y = Math.max(eye.y, .35); if ((Math.abs(eye.x - 3) < .45 && eye.z < 11.2) || (Math.abs(eye.z - 12.03) < .4 && eye.x > 10.8) || (Math.abs(eye.z - FRONT) < .4 && Math.abs(eye.x) < 1.8)) eye.y = Math.min(eye.y, 2.15);
-      if (snap) look.copy(aim); else look.lerp(aim, 1 - Math.exp(-dt * 14)); cam.position.copy(eye); cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = cam.aspect < .8 ? 70 : 58; cam.near = .08; cam.updateProjectionMatrix(); hero.root.visible = r || dist > .75;
-    }
-    hooks.onLeg(leg.hurt ? leg : null);
-    return {
-      get hero() { return hero; }, get pos() { return p; }, get gear() { return gear; }, get yaw() { return yaw; }, get resting() { return rest?.id || null; }, leg, group: house.g, heal, dress, actions,
-      turn(dx, dy) { yaw -= dx; tilt = clamp(tilt + dy, -.15, .75); looked = clock; },
-      // stick: {x, y} de -1 a 1, y para a frente
-      step(dt, stick, cam, snap) {
-        clock += dt; const push01 = Math.min(1, Math.hypot(stick.x, stick.y)), top = leg.hurt ? .95 : 3.1; let v = 0;
-        if (rest) {
-          rest.t += dt; if (push01 > .5 && rest.t > .6) rise();
-          else if (leg.hurt) { const before = Math.floor(leg.week); leg.week = Math.min(WEEKS, leg.week + dt / 1.9); night(.5 - .5 * Math.cos(leg.week * TAU)); if (Math.floor(leg.week) !== before) hooks.onLeg(leg); if (leg.week >= WEEKS) { night(0); const id = rest.id; heal(); settle(id); } }
-        }
-        if (rest) { rest.pose(clock); hero.root.position.set(rest.x, rest.y + UP, rest.z); }
-        else if (busy) {
-          busy.t += dt; const q = busy.t / busy.time; p.y = level(p.z); hero.root.position.set(p.x, p.y, p.z); const d = Math.atan2(Math.sin(face - hero.root.rotation.y), Math.cos(face - hero.root.rotation.y)); hero.root.rotation.y += d * (1 - Math.exp(-dt * 10));
-          if (busy.pose) busy.pose(clock, q); else { // tacada
-            stand(hero, clock, { nod: .3 }); const S = hero.S, b = smooth(0, .25, q) * (1 - smooth(.85, 1, q)), pull = Math.sin(clamp((q - .3) / .3, 0, 1) * Math.PI) * .16 - smooth(.6, .66, q) * .14; S.hip.z += .12 * b * u(); hero.turnTo(S.bend, -.75 * b); S.hand[0].lerp(hold.set(.1 * u(), -.34 * u(), -.42 * u()), b); S.hand[1].lerp(hold.set(.04 * u(), -.42 * u(), (.02 + pull) * u()), b); hero.solve(S);
-            const c = house.cue; c.visible = b > .4; c.position.set(4.95, .93, 14.0 - pull * -1); c.rotation.set(Math.PI / 2 - .1, 0, 0); if (q > .62 && !busy.hit) { busy.hit = true; house.shoot(); K.sound.bump(.4); } if (q >= 1) c.visible = false;
-          }
-          if (q >= 1) { const f = busy.done; busy = null; f?.(); }
-        } else {
-          v = push01 > .12 ? top * push01 ** 1.4 : 0; speed += (v - speed) * (1 - Math.exp(-dt * 8));
-          if (push01 > .12) { const want = yaw - Math.atan2(stick.x, stick.y), d = Math.atan2(Math.sin(want - face), Math.cos(want - face)); face += d * (1 - Math.exp(-dt * (leg.hurt ? 5 : 10))); if (clock - looked > .9) yaw -= stick.x * dt * 1.5 * (stick.y < -.6 ? .4 : 1); }
-          if (speed > .03) { p.x -= Math.sin(face) * speed * dt; p.z -= Math.cos(face) * speed * dt; push(); }
-          p.y = level(p.z); hero.root.position.copy(p); hero.root.rotation.set(0, face, 0);
-          stand(hero, clock, leg.hurt ? { arms: 'muletas', cast: true, nod: .05 } : {});
-          if (load) { const S = hero.S; if (gear === 'snowboard') { hang(S, 1, 1, .07 * u(), -.46 * u(), -.02 * u()); S.elbow[1].set(1, 0, .6); load.position.set(.31 * u(), .98 * u(), 0); load.rotation.set(0, Math.PI / 2, 1.5, 'YXZ'); } else { hang(S, 1, 1, 0, -.06 * u(), -.3 * u()); S.elbow[1].set(.7, -1, .1); load.position.set(.15 * u(), 1.53 * u(), .02 * u()); load.rotation.set(1.86, 0, 0); } hero.solve(S); }
-        }
-        cast?.(); setPoles(leg.hurt && !rest && !busy); house.update(clock, dt, rest ? rest : p); camera(cam, dt, snap);
-        const list = actions(), key = list.map(a => a.name).join('|'); if (key !== shown) { shown = key; hooks.onActions(list); }
-      },
-      redraw() { shown = '?'; }, sleep() { ribs(hero); house.dark(); night(0); }, get focus() { return rest ? look : p; },
-    };
-  };
+  K.houses = { minha: build };
+  K.carry = { ski, board, crutches };
 })();
