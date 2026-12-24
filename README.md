@@ -33,7 +33,8 @@ A mansão fica no alto da montanha. Nela o jogador anda (toca onde quer ir, usa 
 - `js/course.js`: geração da pista e física, sem nada de tela.
 - `js/map.js`: mapa da montanha e subida no teleférico.
 - `js/scene.js`: visual 3D (three.js 0.160, em `js/three.min.js`).
-- `js/rescue.js`: resgate, ambulância, hospital e posturas das pessoas.
+- `js/rescue.js`: resgate na pista, viagem, hospital e posturas das pessoas.
+- `js/ambulance.js`: ambulância com portas que abrem, interior e maca de pernas dobráveis.
 - `js/build.js`: kit de construção das casas (paredes, vidros, escadas, texturas); `js/furniture.js`: móveis e o que dá para fazer com eles; `js/houses.js`: a planta de cada casa.
 - `js/style.js`: desenhos dos esquis e pranchas, capacetes, coisas nas costas e cor do rastro (os itens estão em `js/shop.js`).
 - `js/friends.js`: quem mora na montanha. `js/pool.js`: sinuca (física em `sim`, partida em `play`). `js/pingpong.js`: ping-pong (bola e regras em `sim`, partida em `play`). `js/arcade.js`: os três jogos do fliperama.
