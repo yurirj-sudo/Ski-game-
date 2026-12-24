@@ -395,7 +395,7 @@
   let match = null;
   function playAt(id, table) {
     if (state !== 'home') return; setState('jogo'); keys.clear(); const back = () => { match.end(); match = null; setState('home'); home.step(1 / 60, stick, camera, true); $('phoneMoney').textContent = K.cash(wallet.money); };
-    home.hide(id === 'sinuca'); match = id === 'sinuca' ? K.pool.play({ table, world, done: back }) : K.arcade.play(id, back);
+    home.hide(!!table); match = table ? (id === 'sinuca' ? K.pool : K.ping).play({ table, world, done: back }) : K.arcade.play(id, back);
   }
   $('goHome').onclick = () => { if (state === 'map') goHome(); };
   $('legSkip').onclick = () => home?.heal();

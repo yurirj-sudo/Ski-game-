@@ -181,16 +181,17 @@ h2{font:700 21px/1.1 var(--head)}
 
 /* Sinuca */
 [data-screen=jogo] #corner,[data-screen=jogo] #phoneBtn{display:none}
-#pool{position:fixed;inset:0;z-index:3;touch-action:none;color:#fff}
-#poolText{position:absolute;left:16px;top:14px;background:#fff;color:var(--ink);border-radius:10px;padding:8px 16px 9px;font-weight:600;max-width:58vw}
-#poolText b{display:block;font:800 27px/1.05 var(--head)}
-#poolExit{position:absolute;right:14px;top:14px}
-#poolHint{position:absolute;left:20px;right:96px;bottom:max(26px,env(safe-area-inset-bottom));font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(10,20,45,.9);pointer-events:none}
+#pool,#ping{position:fixed;inset:0;z-index:3;touch-action:none;color:#fff}
+#ping #pingHint{right:20px;text-align:center}
+#poolText,#pingText{position:absolute;left:16px;top:14px;background:#fff;color:var(--ink);border-radius:10px;padding:8px 16px 9px;font-weight:600;max-width:58vw}
+#poolText b,#pingText b{display:block;font:800 27px/1.05 var(--head)}
+#poolExit,#pingExit{position:absolute;right:14px;top:14px}
+#poolHint,#pingHint{position:absolute;left:20px;right:96px;bottom:max(26px,env(safe-area-inset-bottom));font-weight:700;font-size:17px;text-shadow:0 1px 6px rgba(10,20,45,.9);pointer-events:none}
 #power{position:absolute;right:16px;top:50%;transform:translateY(-42%);width:62px;height:min(330px,52vh);border-radius:31px;border:3px solid #fff;background:linear-gradient(#2fa85c,#f2c200 55%,#e2323f);touch-action:none;box-shadow:0 2px 12px rgba(10,20,45,.4)}
 #power i{position:absolute;left:3px;right:3px;top:3px;height:74px;border-radius:26px;background:#fff;box-shadow:0 2px 8px rgba(10,20,45,.5)}
 #power i::after{content:"";position:absolute;left:14px;right:14px;top:28px;height:16px;border-block:4px solid #9aa9bd}
-#poolMenu{position:absolute;left:50%;bottom:max(40px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:10px;width:min(320px,84vw)}
-#poolMenu .btn{min-height:56px;font-size:24px}
+#poolMenu,#pingMenu{position:absolute;left:50%;bottom:max(40px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:10px;width:min(320px,84vw)}
+#poolMenu .btn,#pingMenu .btn{min-height:56px;font-size:24px}
 /* Fliperama */
 #arcade{position:fixed;inset:0;z-index:3;background:#12141b;color:#fff;display:flex;flex-direction:column;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom));touch-action:none}
 .top{width:min(460px,100%);display:flex;justify-content:space-between;align-items:center}.top b{font:italic 800 32px/1 var(--head);color:var(--n)}

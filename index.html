@@ -60,6 +60,12 @@
   <div id="power" aria-label="Força da tacada"><i></i></div>
   <div id="poolMenu" hidden><button id="poolLeo" class="btn">Jogar contra o Léo</button><button id="poolSolo" class="btn light">Jogar sozinho</button></div>
 </div>
+<div id="ping" hidden>
+  <div id="pingText" aria-live="polite"></div>
+  <button id="pingExit" class="btn light">Sair da mesa</button>
+  <p id="pingHint"></p>
+  <div id="pingMenu" hidden><button id="pingLeo" class="btn">Jogar contra o Léo</button><button id="pingBia" class="btn">Jogar contra a Bia</button><button id="pingSolo" class="btn light">Só trocar bola</button></div>
+</div>
 <div id="arcade" hidden>
   <div class="top"><b id="arcadeName"></b><button id="arcadeExit" class="btn light">Sair</button></div>
   <div class="tube"><canvas id="arcadeView"></canvas><button id="arcadeGo" class="btn"></button></div>
@@ -102,6 +108,7 @@
 <script src="js/houses.js"></script>
 <script src="js/village.js"></script>
 <script src="js/pool.js"></script>
+<script src="js/pingpong.js"></script>
 <script src="js/arcade.js"></script>
 <script src="js/walk.js"></script>
 <script src="js/moto.js"></script>
