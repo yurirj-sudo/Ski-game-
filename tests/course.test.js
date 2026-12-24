@@ -36,6 +36,12 @@ test('a linha entre as bandeiras nunca tem obstáculo', () => {
   }
 });
 
+test('cada cor é bem mais inclinada que a anterior', () => {
+  const s = SKI.places.map(p => SKI.makeCourse(p).steepest);
+  for (let i = 1; i < s.length; i++) assert.ok(s[i] > s[i - 1] * 1.2, s.join(' '));
+  for (const p of SKI.places) { const c = SKI.makeCourse(p); for (let d = 0; d < c.length; d += 5) assert.ok(c.grade(d) > 0, 'nunca sobe'); }
+});
+
 test('bater derruba, custa tempo e o jogo continua', () => {
   const c = SKI.makeCourse(SKI.places[0]), s = SKI.newRun(c, 'adulto');
   const rock = c.obstacles.find(o => o.kind === 'rock');

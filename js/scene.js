@@ -65,6 +65,21 @@
     return m;
   }
 
+  // Vale lá embaixo: floresta, rio e vilarejo, sumindo na névoa
+  function valley(look) {
+    const c = document.createElement('canvas'); c.width = c.height = 1024;
+    const g = c.getContext('2d'), rnd = SKI.random(19);
+    g.fillStyle = '#e4edf7'; g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 1500; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 500, x = 512 + Math.cos(a) * r, y = 512 + Math.sin(a) * r; if (Math.sin(x / 60) + Math.cos(y / 47) < .1) continue; g.fillStyle = rnd() < .5 ? '#2c5a50' : '#3b6b60'; g.beginPath(); g.ellipse(x, y, 3 + rnd() * 9, 2 + rnd() * 6, rnd() * 3, 0, 7); g.fill(); }
+    g.strokeStyle = '#5e9cc4'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, 430); g.bezierCurveTo(300, 330, 420, 500, 560, 400); g.bezierCurveTo(700, 310, 820, 420, 1024, 330); g.stroke();
+    for (let i = 0; i < 130; i++) { g.fillStyle = ['#a4552f', '#7d3f28', '#d8b27a'][i % 3]; g.fillRect(400 + rnd() * 190, 380 + rnd() * 90, 3, 3); }
+    const f = g.createRadialGradient(512, 512, 60, 512, 512, 512); f.addColorStop(0, look.fog + '30'); f.addColorStop(.75, look.fog); f.addColorStop(1, look.fog);
+    g.fillStyle = f; g.fillRect(0, 0, 1024, 1024);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+    const m = new T.Mesh(new T.CircleGeometry(1500, 40), new T.MeshBasicMaterial({ map: t, fog: false })); m.rotation.x = -Math.PI / 2; m.position.z = -100;
+    return m;
+  }
+
   function sky(look) {
     const m = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
@@ -238,7 +253,7 @@
     scene.add(sun, sun.target);
 
     const backdrop = new T.Group(); scene.add(backdrop);
-    backdrop.add(sky(look));
+    const floor = valley(look); backdrop.add(sky(look), floor); const bottom = ground(course.center(course.length), course.length) - 45;
     for (const m of [
       { x: 330, z: -1050, r: 420, h: 560, base: -330, seed: 3, sharp: 1.15, haze: .12 },
       { x: -420, z: -1150, r: 520, h: 430, base: -330, seed: 8, haze: .3 }, { x: -60, z: -1350, r: 520, h: 400, base: -330, seed: 21, haze: .42 },
@@ -249,7 +264,7 @@
     scene.add(terrain(course, look));
 
     // Árvores, pedras etc. em blocos de 120 m: só o que está perto é desenhado
-    const groups = new Map(), M = new T.Matrix4(), Q = new T.Quaternion(), S = V(), P = V();
+    const groups = new Map(), M = new T.Matrix4(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), RIGHT = V(1, 0, 0), S = V(), P = V();
     for (const o of [...course.obstacles, ...course.scenery]) {
       const k = o.kind + '|' + Math.floor(o.d / 120);
       if (!groups.has(k)) groups.set(k, []);
@@ -261,7 +276,11 @@
       const im = new T.InstancedMesh(geo[kind], solid, list.length);
       list.forEach((o, i) => {
         P.set(o.x, ground(o.x, o.d) - .06, -o.d); S.setScalar(o.size);
-        im.setMatrixAt(i, M.compose(P, Q.setFromAxisAngle(UP, kind === 'log' || kind === 'snowman' ? (o.turn - 3.14) * .15 + (kind === 'snowman' ? 0 : 0) : o.turn), S));
+        const lying = kind === 'rock' || kind === 'log', tilt = Math.atan((ground(o.x, o.d + 1) - ground(o.x, o.d - 1)) / 2);
+        if (!lying) P.y -= Math.abs(tilt) * .3 * o.size;
+        Q.setFromAxisAngle(UP, kind === 'log' || kind === 'snowman' ? (o.turn - 3.14) * .15 : o.turn);
+        if (lying) Q.premultiply(Q2.setFromAxisAngle(RIGHT, tilt)); // pedras e troncos deitam na ladeira
+        im.setMatrixAt(i, M.compose(P, Q, S));
       });
       im.castShadow = true; im.frustumCulled = false; scene.add(im);
       chunks.push({ im, from: Math.floor(o0(list) / 120) * 120 });
@@ -353,7 +372,7 @@
 
     const chairPos = V();
     function update(dt, t, camera, focus) {
-      backdrop.position.copy(camera.position);
+      backdrop.position.copy(camera.position); floor.position.y = Math.max(-300, bottom - camera.position.y);
       sun.target.position.set(focus.x, focus.y, focus.z - 16); sun.position.copy(sun.target.position).addScaledVector(dir, 85);
       const d = -focus.z;
       for (const c of chunks) c.im.visible = c.from + 120 > d - 30 && c.from < d + look.far;

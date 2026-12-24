@@ -26,14 +26,21 @@
     const rnd = random(place.seed), W = place.halfWidth, L = place.length;
     const phase = rnd() * 6;
     const center = d => place.curve * smooth(0, 160, d) * (Math.sin(d / 95 + phase) * 0.75 + Math.sin(d / 41 + phase * 2) * 0.25);
+    // Declive ao longo da pista: alterna patamares e paredões, com início e fim mais calmos
+    const PITCH = 25;
+    const wave = r => smooth(20, 110, r) * (1 - smooth(L - 90, L, r)) * place.waves * PITCH * (Math.cos(r / PITCH + phase) + 0.18 * Math.cos(2 * r / PITCH));
     const height = (x, d) => {
       const run = d < L ? d : L + 45 * (1 - Math.exp(-(d - L) / 45));
-      const side = Math.max(0, Math.abs(x - center(d)) - W);
+      const off = x - center(d), side = Math.max(0, Math.abs(off) - W);
       const calm = smooth(0, 60, d) * (1 - smooth(L - 40, L, d));
       const rolls = calm * (Math.sin(d / 23 + x / 40) * 0.75 + Math.sin(d / 11 - x / 9) * 0.16);
-      const bank = side * side * 0.011 / (1 + side * 0.02) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
-      return -place.slope * run + rolls + bank;
+      const cliff = off < 0 ? place.drop : 0;
+      const bank = side * side * 0.011 / (1 + side * 0.02) * (cliff ? 0 : 1) - cliff * side * smooth(0, 14, side) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
+      return -place.slope * (run + wave(run)) + rolls + bank;
     };
+    const grade = d => (height(center(d), d - 2) - height(center(d), d + 2)) / 4; // declive no ponto d
+    let steepest = 0;
+    for (let d = 0; d < L; d += 5) steepest = Math.max(steepest, grade(d));
 
     const gates = [];
     let sideSign = rnd() < 0.5 ? -1 : 1;
@@ -103,7 +110,7 @@
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, halfWidth: W, center, height, line, gates, ramps, obstacles, scenery, skiers, near };
+    return { place, length: L, halfWidth: W, center, height, grade, steepest, line, gates, ramps, obstacles, scenery, skiers, near };
   }
 
   function rampLift(course, x, d) {
@@ -161,8 +168,9 @@
 
     const side = Math.abs(s.x - course.center(s.d)) - course.halfWidth;
     if (!flying) {
-      const pull = 9.8 * p.slope * 1.55, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
-      let a = pull * Math.cos(s.travel) - pull * (s.speed / top) ** 2;
+      const pull = 2.2 + 5.2 * p.slope, top = p.topSpeed * c.topSpeed * (s.tuck ? 1.1 : 1);
+      const local = clamp(course.grade(s.d) / p.slope, 0.45, 1.6); // no paredão acelera, no patamar perde
+      let a = pull * local * Math.cos(s.travel) - pull * (s.speed / top) ** 2;
       a -= Math.abs(Math.sin(s.travel)) * s.speed * 0.16;
       if (s.brake) a -= p.ice ? 9 : 13;
       if (side > 0) a -= s.speed * 0.42 * c.powder;

@@ -51,6 +51,7 @@ h2{font:700 21px/1.1 var(--head)}
 .bib span{font-weight:600}
 #speed{position:absolute;left:18px;bottom:16px;font-weight:700}
 #speed b{font:italic 800 58px/.9 var(--head);font-variant-numeric:tabular-nums}
+#speed span{display:block;margin-top:4px}#speed i{font:italic 800 26px/1 var(--head)}
 #progress{position:absolute;right:20px;top:84px;bottom:130px;width:6px;border-radius:3px;background:rgba(255,255,255,.55)}
 #progress i{position:absolute;left:-7px;top:0;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:var(--signal);border:3px solid #fff}
 #toast,#big{position:absolute;left:0;right:0;text-align:center;font-family:var(--head);font-style:italic;font-weight:800}
@@ -102,7 +103,8 @@ h2{font:700 21px/1.1 var(--head)}
   .panel{padding:12px 16px;gap:8px}h1{font-size:34px;margin:0}
   .colors{grid-template-columns:1fr 1fr}.colors button{min-height:46px}
   .choice{grid-template-columns:1fr 1fr}.choice button{flex-direction:column;font-size:13px;gap:2px;padding:4px 2px}.choice svg{height:24px}
-  .bib b{font-size:34px}.touch{width:78px;height:78px}#progress{bottom:112px;top:70px}
+  .bib b{font-size:34px}.touch{width:78px;height:78px}#speed span{display:block;margin-top:4px}#speed i{font:italic 800 26px/1 var(--head)}
+#progress{bottom:112px;top:70px}
 }
 @media(max-width:380px){[data-screen=run] #mute,[data-screen=count] #mute{display:none}.colors b{font-size:17px}.choice button{font-size:13px}.pair{gap:8px}.panel{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.place.on .cta .ring,#toast.show{animation-timing-function:step-end}*{transition:none!important}}

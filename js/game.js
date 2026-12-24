@@ -6,8 +6,10 @@
   if (!K.characters[pick.who]) pick.who = 'crianca';
   if (!K.gear[pick.gear]) pick.gear = 'esqui';
   let color = null, place = null, state = 'map';
+  const degrees = g => Math.round(Math.atan(g) * 180 / Math.PI) + '°';
+  const steepest = Object.fromEntries(K.places.map(p => [p.id, degrees(K.makeCourse(p).steepest)]));
   const fmt = t => t.toFixed(1).replace('.', ',');
-  const recordKey = p => `${p.id}-${pick.who}-${pick.gear}`;
+  const recordKey = p => `${p.id}v${p.version}-${pick.who}-${pick.gear}`;
 
   // ---------- mapa ----------
   $('colors').innerHTML = Object.entries(K.colors).map(([id, c]) => `<button data-v="${id}" style="--c:${c.hex}"><i></i><span><b>${c.name}</b><span>${c.level}</span></span></button>`).join('');
@@ -21,7 +23,7 @@
     K.map.show(color); K.map.stand(place, pick.who, pick.gear);
     const c = K.characters[pick.who], g = K.gear[pick.gear], best = place && store.get('recorde', {})[recordKey(place)];
     $('about').textContent = place
-      ? `${place.note} Toque em Subir no mapa para pegar o ${place.lift.toLowerCase()}.${best ? ` Seu recorde: ${fmt(best)} s.` : ''}`
+      ? `${place.note} Inclinação de até ${steepest[place.id]}. Toque em Subir no mapa para pegar o ${place.lift.toLowerCase()}.${best ? ` Seu recorde: ${fmt(best)} s.` : ''}`
       : `${c.name} ${c.note}. ${g.name} ${g.note}.`;
     store.set('escolhas', pick);
   }
@@ -74,8 +76,8 @@
   }
 
   const input = { steer: 0, brake: false, jump: false }, keys = new Set(), touches = new Map();
-  let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, slow = 0, frames = 0;
-  const cam = new THREE.Vector3(), look = new THREE.Vector3(), goal = new THREE.Vector3(), aim = new THREE.Vector3();
+  let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
+  const cam = new THREE.Vector3(), goal = new THREE.Vector3();
 
   function startRun() {
     if (!renderer) {
@@ -89,19 +91,24 @@
     $('hint').style.opacity = 1; $('hint').hidden = false;
     setState('count'); placeCamera(1, true); hud();
   }
+  // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
+  // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
-    const back = 4.7 + run.speed * .05, d = run.d - back * Math.cos(run.travel * .5), y = world.ground(run.x, run.d) + run.air;
-    const cx = run.x - Math.sin(run.travel * .5) * back * .8;
-    goal.set(cx, Math.max(world.ground(cx, d) + 1.9, y + 2 + place.slope * 4) + run.air * .2, -d);
-    aim.set(run.x + Math.sin(run.travel) * 3, y + .7 - place.slope * 4, -(run.d + 5));
-    if (snap) { cam.copy(goal); look.copy(aim); }
-    const k = 1 - Math.exp(-dt * 7);
-    cam.x += (goal.x - cam.x) * k; cam.y += (goal.y - cam.y) * (1 - Math.exp(-dt * 11)); cam.z = goal.z; look.lerp(aim, 1 - Math.exp(-dt * 14)); look.z = aim.z;
-    camera.position.copy(cam); shake = Math.max(0, shake - dt);
-    if (shake) camera.position.y += Math.sin(clock * 60) * shake * .25;
-    camera.lookAt(look);
-    const fov = (camera.aspect < .8 ? 72 : 56) + run.speed * .45;
-    if (Math.abs(fov - camera.fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+    const back = 4.6 + run.speed * .045, d = run.d - back * Math.cos(run.travel * .5), y = world.ground(run.x, run.d) + run.air;
+    const x = run.x - Math.sin(run.travel * .5) * back * .8, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
+    const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
+    goal.set(x, Math.max(world.ground(x, d) + 1.75, y + 2.7) + run.air * .15, -d);
+    if (snap) cam.copy(goal);
+    cam.x += (goal.x - cam.x) * ease(7); cam.y += (goal.y - cam.y) * ease(13); cam.z = goal.z;
+    cam.y = Math.max(cam.y, world.ground(cam.x, d) + .9);
+    const fov = (camera.aspect < .8 ? 72 : 57) + run.speed * .4;
+    camera.fov += (fov - camera.fov) * ease(4); camera.updateProjectionMatrix();
+    const down = Math.atan2(cam.y - y - 1, back), half = camera.fov * Math.PI / 360;
+    const wanted = down - half * (.36 + steep * .34);
+    pitch += (wanted - pitch) * ease(6); yaw += (run.travel * .3 - yaw) * ease(6);
+    shake = Math.max(0, shake - dt);
+    camera.position.copy(cam); if (shake) camera.position.y += Math.sin(clock * 60) * shake * .25;
+    camera.rotation.set(-pitch, -yaw, 0, 'YXZ');
   }
   function toast(text) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = 'show'; }
 
@@ -119,6 +126,7 @@
   function hud() {
     $('time').textContent = fmt(K.total(run)); $('flags').textContent = `${run.passed} de ${course.gates.length} bandeiras`;
     $('speed').firstChild.textContent = Math.round(run.speed * 3.6);
+    $('slope').textContent = degrees(Math.max(0, course.grade(run.d)));
     $('progress').firstChild.style.top = Math.min(100, run.d / course.length * 100) + '%';
   }
 
