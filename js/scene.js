@@ -646,5 +646,8 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
     return { scene, env, sun, others, crowd, ground, track, puff, update, markGate, dispose };
   }
 
-  Object.assign(SKI, { makeWorld, makeRider, outfits });
+  // Peças da paisagem que a mansão reaproveita
+  const made = {}, model = (kind, i = 0) => made[kind + i] ||= models[kind][i]();
+  const nature = { sky, range, valley, needles, smoothMat, model, pine: i => model('pine', i) };
+  Object.assign(SKI, { makeWorld, makeRider, outfits, nature });
 })();

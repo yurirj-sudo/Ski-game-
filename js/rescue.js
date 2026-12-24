@@ -1,4 +1,5 @@
-// Tombo feio: pessoas param para ajudar, a ambulância leva o jogador e ele passa pelo hospital.
+// Tombo feio: pessoas param para ajudar, a ambulância leva o jogador e ele passa pelo hospital
+// e se recupera na mansão (js/mansion.js).
 // Tudo é encenação: quem pula ou assiste até o fim volta para a pista inteiro.
 (() => {
   const T = THREE, K = SKI, V = (x, y, z) => new T.Vector3(x, y, z), { clamp, smooth } = K, mix = (a, b, t) => a + (b - a) * t;
@@ -291,7 +292,7 @@
     const doctor = K.makeRider('adulto', null, null, people.medico, { lite: true, helmet: null, pack: false }); scene.add(doctor.root); doctor.root.position.set(1.12, 0, -.35); const clip = add(doctor.body, soft(.24, .015, .32, .006), wood, 0, 1.13, -.37, .5);
     const friend = K.makeRider('adulto', null, null, people.amigo, { lite: true, helmet: null, pack: false }); scene.add(friend.root); friend.root.position.set(-1.02, 0, -.15); friend.root.rotation.y = -1.45; add(scene, soft(.46, .06, .46, .02), wood, -1.06, .43, -.15); for (const s of [-1, 1]) for (const z of [-1, 1]) add(scene, tube(.018, .42), steel, -1.06 + s * .19, .21, -.15 + z * .19);
     let beep = 0; const foot = V(0, 0, 0);
-    return { scene, camera: cam, length: 11, caption: t => t < 4 ? 'No hospital, a radiografia confirma: perna quebrada.' : t < 7.8 ? 'Gesso colocado. Agora é descansar.' : 'Semanas depois, perna nova. De volta à pista!', update(t, dt, aspect) {
+    return { scene, camera: cam, length: 11, caption: t => t < 4 ? 'No hospital, a radiografia confirma: perna quebrada.' : t < 7.8 ? 'Gesso colocado. Nada de esqui por seis semanas.' : 'Alta! O descanso continua em casa.', update(t, dt, aspect) {
       screen.draw(t); if (t > beep) { beep = t + 1; K.sound.beep(); }
       lie(hero, t, { raise, up: .3 }); wrap(); foot.copy(hero.bone.footR.position).lerp(hero.bone.shinR.position, .3).multiplyScalar(k).add(hero.root.position); sling.position.copy(foot); rope.position.set(foot.x, (foot.y + 2.08) / 2 + .05, foot.z); rope.scale.y = 2.08 - foot.y - .1;
       doctor.root.rotation.y = mix(1.35, 1.15, smooth(3, 5, t)); stand(doctor, t, { arms: 'prancheta', look: Math.sin(t * .8) * .25, nod: .28 }); sit(friend, t, { seat: .44, look: Math.sin(t * .6) * .2 - .1, nod: .05, reach: t > 8 ? [[-.1, .95 + Math.sin(t * 9) * .03, -.4], [.12, .95 - Math.sin(t * 9) * .03, -.4]] : null });
@@ -302,9 +303,9 @@
   function clean(o) { o.traverse(m => { m.skeleton?.dispose(); m.geometry?.dispose(); for (const x of [m.material].flat()) if (x) { if (!x.map?.userData.keep) x.map?.dispose(); x.dispose(); } m.shadow?.dispose?.(); }); }
 
   // Sequência completa. onPart avisa a troca de cena (para o corte), onEnd devolve o jogador à pista
-  K.people = people; K.pose = { stand, sit, lie, kneel, ambulance };
+  K.people = people; K.kit = { V, mat, box, tube, add, soft, drawn, wall, mix, clean, legWrap, hang, base }; K.pose = { stand, sit, lie, kneel, ambulance };
   K.makeRescue = function (ctx, { onCaption, onPart, onEnd }) {
-    const makers = [slope, inside, hospital], CUT = .45; let i = 0, t = 0, part = makers[0](ctx), said = '', over = false;
+    const makers = [slope, inside, hospital, ...K.mansion], CUT = .45; let i = 0, t = 0, part = makers[0](ctx), said = '', over = false;
     const say = s => { if (s !== said) onCaption(said = s, i, makers.length); };
     return {
       get part() { return i; }, get time() { return t; }, get scene() { return part.scene; }, get camera() { return part.camera; },
