@@ -64,9 +64,9 @@
   };
 
   // Passeio: posição, corpo de quem pilota, câmera, neve e motor
-  K.rideMoto = function ({ world, course, who, moto, at, top = TOP, gear }) {
-    const size = K.moto.size(who), s = { x: at.x, d: at.d, dir: at.dir || 0, speed: at.speed || 0, air: 0, vy: 0, wheel: 0 }, hero = K.makeRider(who, null, world.env, K.wallet.look(who, null), { pack: false }), k = hero.root.scale.x, cam = V(), look = V(), goal = V(), grip = [V(), V()], inv = new T.Matrix4(); let clock = 0, yaw = s.dir, roll = 0, pitch = 0, bob = 0, puff = 0;
-    moto.root.scale.setScalar(size); moto.load(gear, K.wallet.look(who, gear)); world.scene.add(moto.root); moto.root.add(hero.root); hero.root.scale.setScalar(k / size); hero.root.position.set(0, .27, .3); hero.root.rotation.set(0, 0, 0);
+  K.rideMoto = function ({ world, course, who, moto, at, top = TOP, gear, look: wear = null, quiet = false }) {
+    const size = K.moto.size(who), s = { x: at.x, d: at.d, dir: at.dir || 0, speed: at.speed || 0, air: 0, vy: 0, wheel: 0 }, dress = g => wear || K.wallet.look(who, g), hero = K.makeRider(who, null, world.env, dress(null), { pack: false, lite: quiet }), k = hero.root.scale.x, cam = V(), look = V(), goal = V(), grip = [V(), V()], inv = new T.Matrix4(); let clock = 0, yaw = s.dir, roll = 0, pitch = 0, bob = 0, puff = 0;
+    moto.root.scale.setScalar(size); moto.load(gear, dress(gear)); const name = quiet ? moto.root.id : '', sound = quiet ? { bump() {}, jump() {}, motor() {} } : K.sound; world.scene.add(moto.root); moto.root.add(hero.root); hero.root.scale.setScalar(k / size); hero.root.position.set(0, .27, .3); hero.root.rotation.set(0, 0, 0);
     const G = world.ground;
     function place(dt, snap) {
       const e = r => snap ? 1 : 1 - Math.exp(-dt * r), c = Math.cos(s.dir), n = Math.sin(s.dir), f = 1.0 * size, w = .45 * size, y1 = G(s.x + n * f, s.d + c * f), y0 = G(s.x - n * f, s.d - c * f), yr = G(s.x + c * w, s.d - n * w), yl = G(s.x - c * w, s.d + n * w), up = s.air > .3;
@@ -84,14 +84,14 @@
     return {
       s, hero, moto,
       step(dt, input, c, snap) {
-        clock += dt; s.gas = input.gas; const ev = snap ? [] : drive(course, s, input, dt, top); for (const e of ev) if (e.type === 'bump') { K.sound.bump(e.speed / 20); world.puff(s.x, G(s.x, s.d) + .3, -s.d, 0, 1.6, 0, 26, 2.4, .5, 1); } else if (e.type === 'land') { K.sound.bump(.6); world.puff(s.x, G(s.x, s.d), -s.d, 0, 1, 0, 34, 2.4, .6, 1.1); } else K.sound.jump();
-        place(dt, snap); moto.steer(s.wheel); moto.spin(s.speed * dt); pose(); K.sound.motor(Math.abs(s.speed) / TOP, input.gas > 0 ? input.gas : 0);
-        const down = s.air <= 0 && Math.abs(s.speed) > 1, cs = Math.cos(s.dir), sn = Math.sin(s.dir); world.track('moto', s.x, s.d, .2 * size, down); for (const q of [-1, 1]) world.track('moto' + q, s.x + q * .49 * size * cs + sn * .8, s.d - q * .49 * size * sn + cs * .8, .05, down);
+        clock += dt; s.gas = input.gas; const ev = snap ? [] : drive(course, s, input, dt, top); for (const e of ev) if (e.type === 'bump') { sound.bump(e.speed / 20); world.puff(s.x, G(s.x, s.d) + .3, -s.d, 0, 1.6, 0, 26, 2.4, .5, 1); } else if (e.type === 'land') { sound.bump(.6); world.puff(s.x, G(s.x, s.d), -s.d, 0, 1, 0, 34, 2.4, .6, 1.1); } else sound.jump();
+        place(dt, snap); moto.steer(s.wheel); moto.spin(s.speed * dt); pose(); sound.motor(Math.abs(s.speed) / TOP, input.gas > 0 ? input.gas : 0);
+        const down = s.air <= 0 && Math.abs(s.speed) > 1, cs = Math.cos(s.dir), sn = Math.sin(s.dir); world.track('moto' + name, s.x, s.d, .2 * size, down); for (const q of [-1, 1]) world.track('moto' + name + q, s.x + q * .49 * size * cs + sn * .8, s.d - q * .49 * size * sn + cs * .8, .05, down);
         puff += down ? Math.abs(s.speed) * dt * 2.4 : 0; while (puff > 1) { puff--; const b = 1.4 * size; world.puff(s.x - sn * b + (Math.random() - .5) * .4, G(s.x, s.d) + .1, -s.d + cs * b, -sn * s.speed * .12, .9 + s.speed * .05, cs * s.speed * .12, 1, .7, .5, .9); }
-        camera(c, dt, snap); return ev;
+        if (c) camera(c, dt, snap); return ev;
       },
       // Desmonta: a moto fica parada onde está
-      end() { moto.root.remove(hero.root); hero.root.traverse(m => { m.skeleton?.dispose(); for (const x of [m.material].flat()) x?.dispose?.(); }); K.sound.motor(0, -1); },
+      end() { moto.root.remove(hero.root); hero.root.traverse(m => { m.skeleton?.dispose(); for (const x of [m.material].flat()) x?.dispose?.(); }); sound.motor(0, -1); },
     };
   };
 })();

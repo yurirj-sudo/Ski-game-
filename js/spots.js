@@ -19,16 +19,6 @@
   for (const s of S) if (s.trail) s.trail.spot = s.id;
   K.spots = S; K.spot = id => S.find(s => s.id === id); K.HOUSE = 38; // a casa fica a 38 m da linha de chegada da trilha
 
-  // Onde pôr a entrada: dentro da pista, à frente, longe de árvore e rampa. null = não cabe mais nesta descida
-  K.findFork = function (course, d, speed, side) {
-    const from = d + Math.max(105, speed * 6);
-    for (let at = from; at < course.length - 45 && at < from + 260; at += 8) for (const s of [side, -side]) {
-      const x = course.center(at) + s * course.width(at) * .45; let ok = true; for (let q = at - 45; ok && q <= at + 10; q += 9) if (course.near(q).some(o => Math.abs(o.d - q) < 9 && Math.abs(o.x - lane(course, d, x, at, q)) < 4.6)) ok = false;
-      if (ok && !course.ramps.some(r => r.d > at - 40 && r.d < at + 12 && Math.abs(r.x - x) < 6)) return { d: at, x, half: 3.6, side: s };
-    }
-    return null;
-  };
-  // Linha que leva do meio da pista até a entrada
-  const lane = (course, d, x, at, q) => { const k = K.smooth(at - 75, at - 8, q); return course.center(q) * (1 - k) + (x + course.center(q) - course.center(at)) * k; };
-  K.forkLane = lane;
+  // Quantos metros à frente fica o arco: dali em diante a própria pista vira a trilha do lugar marcado
+  K.archAhead = speed => Math.max(120, 60 + speed * 5);
 })();

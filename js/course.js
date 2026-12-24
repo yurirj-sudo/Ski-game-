@@ -36,29 +36,33 @@
 
   // d = metros percorridos ladeira abaixo; x = posição lateral
   // crowd: false = pista só do jogador; true = cheia de gente
-  function makeCourse(place, crowd = null) {
-    const rnd = random(place.seed), L = place.path.reduce((a, t) => a + t[0], 0), phase = rnd() * 6;
+  // join = { course, at }: continua um percurso que já existe. Até o metro "at" fica tudo igual; dali em diante a neve vira a trilha nova, sem emenda
+  function makeCourse(place, crowd = null, join = null) {
+    const rnd = random(place.seed), old = join?.course, from = join ? Math.round(join.at) : 0, L = from + place.path.reduce((a, t) => a + t[0], 0), first = rnd() * 6, phase = old ? old.phase : first;
     // Desenrola os trechos de metro em metro, suaviza as emendas e soma direção e declive
     const BEFORE = 90, N = Math.round(BEFORE + L + 280), tables = [1, 2, 3].map(k => {
       let v = new Float64Array(N), i = 0;
-      const at = d => { let e = 0; for (const t of place.path) { e += t[0]; if (d < e) return t[k]; } return k === 1 ? 0 : k === 3 ? (place.trail ? 0 : 0.35) : place.path.at(-1)[k]; };
+      const at = q => { const d = old ? Math.max(0, q - from) : q; let e = 0; for (const t of place.path) { e += t[0]; if (d < e) return t[k]; } return k === 1 ? 0 : k === 3 ? (place.trail ? 0 : 0.35) : place.path.at(-1)[k]; };
       for (; i < N; i++) v[i] = at(i - BEFORE);
       for (const half of [16, 14]) {
         const sum = new Float64Array(N + 1); for (i = 0; i < N; i++) sum[i + 1] = sum[i] + v[i];
         v = v.map((_, q) => { const a = Math.max(0, q - half), b = Math.min(N, q + half + 1); return (sum[b] - sum[a]) / (b - a); });
       }
+      if (k === 3) v = v.map((g, q) => g * place.slope * (place.free && !old ? smooth(0, 18, q - BEFORE) : 1)); // no jogo livre, o terreno da casa é plano
+      if (old) { const was = old.tables[k - 1]; v = v.map((g, q) => { const a = was[Math.min(q, was.length - 1)]; return a + (g - a) * smooth(0, 55, q - BEFORE - from); }); }
       return v;
     });
     const across = new Float64Array(N), drop = new Float64Array(N);
-    for (let i = 1; i < N; i++) { across[i] = across[i - 1] + Math.tan(tables[0][i] * Math.PI / 180); drop[i] = drop[i - 1] + place.slope * tables[2][i] * (place.free ? smooth(0, 18, i - BEFORE) : 1); } // no jogo livre, o terreno da casa é plano
+    for (let i = 1; i < N; i++) { across[i] = across[i - 1] + Math.tan(tables[0][i] * Math.PI / 180); drop[i] = drop[i - 1] + tables[2][i]; }
     const read = (t, d) => { const q = clamp(d + BEFORE, 0, N - 1.001), i = Math.floor(q), f = q - i; return t[i] * (1 - f) + t[i + 1] * f; };
     const x0 = across[BEFORE], y0 = drop[BEFORE];
     const center = d => read(across, d) - x0, width = d => read(tables[1], d);
+    const mixed = (a, b, d) => old ? a + (b - a) * smooth(0, 55, d - from) : b, flat = d => mixed(old?.flat(d), 1 - smooth(L - 40, L, d), d), fall = d => mixed(old?.fall(d), place.drop, d);
     const height = (x, d) => {
       const off = x - center(d), side = Math.max(0, Math.abs(off) - width(d));
-      const calm = smooth(0, 60, d) * (1 - smooth(L - 40, L, d));
+      const calm = smooth(0, 60, d) * flat(d);
       const rolls = calm * (Math.sin(d / 23 + off / 40 + phase) * 0.6 + Math.sin(d / 11 - off / 9) * 0.14);
-      const cliff = off < 0 ? place.drop : 0;
+      const cliff = off < 0 ? fall(d) : 0;
       const bank = side * side * 0.011 / (1 + side * 0.02) * (cliff ? 0 : 1) - cliff * side * smooth(0, 14, side) + smooth(0, 8, side) * (Math.sin(x / 5.3 + d / 9) * 0.45 + Math.sin(d / 6.1 - x / 8) * 0.35);
       return y0 - read(drop, d) + rolls + bank;
     };
@@ -69,15 +73,16 @@
 
     const gates = [];
     let sideSign = rnd() < 0.5 ? -1 : 1;
-    for (let d = 95; d < L - 40; d += place.gateSpacing) {
+    for (let d = from + 95; d < L - 40; d += place.gateSpacing) {
       const reach = Math.min(width(d) - place.gateHalf - 1.5, 9);
       gates.push({ d, x: center(d) + sideSign * reach * (0.35 + rnd() * 0.65), half: place.gateHalf, index: gates.length });
       sideSign *= rnd() < 0.8 ? -1 : 1;
     }
 
     // Linha que liga as bandeiras: fica sempre livre, então toda pista tem um caminho limpo
-    const knots = [{ d: 0, x: 0 }, ...gates, { d: L, x: center(L) }];
+    const knots = [{ d: from, x: center(from) }, ...gates, { d: L, x: center(L) }];
     const line = d => {
+      if (d < from) { const t = smooth(from - 60, from, d); return old.line(d) * (1 - t) + center(d) * t; }
       let i = 0;
       while (i < knots.length - 2 && knots[i + 1].d < d) i++;
       const a = knots[i], b = knots[i + 1];
@@ -85,7 +90,7 @@
       return center(d) + (a.x - center(a.d)) * (1 - t) + (b.x - center(b.d)) * t;
     };
 
-    const ramps = [];
+    const ramps = old ? old.ramps.filter(r => r.d < from - 20) : [];
     const order = gates.slice(0, -1).map((g, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     for (const i of order.slice(0, place.ramps)) {
@@ -94,10 +99,10 @@
     }
     ramps.sort((a, b) => a.d - b.d);
 
-    const obstacles = [];
+    const obstacles = old ? old.obstacles.filter(o => o.d < from + 5 && (o.d < from - 14 || Math.abs(o.x - center(o.d)) > 5)) : [];
     for (const [kind, count] of Object.entries(place.obstacles)) {
       for (let made = 0, tries = 0; made < count && tries < 4000; tries++) {
-        const d = 70 + rnd() * (L - 110), x = center(d) + (rnd() * 2 - 1) * (width(d) - 1);
+        const d = from + 70 + rnd() * (L - from - 110), x = center(d) + (rnd() * 2 - 1) * (width(d) - 1);
         const k = KINDS[kind];
         if (Math.abs(x - line(d)) < 3.4 + k.r) continue;
         if (gates.some(g => Math.abs(g.d - d) < 9 && Math.abs(g.x - x) < g.half + 3)) continue;
@@ -109,10 +114,10 @@
     }
 
     // Fora da pista: floresta e pedras. "scenery" longe demais para alcançar não colide.
-    const scenery = [];
+    const scenery = old ? old.scenery.filter(o => o.d < from + 5) : [];
     const scatter = (kind, count) => {
       for (let i = 0; i < count; i++) {
-        const d = -50 + rnd() * (L + 190), s = rnd() < 0.5 ? -1 : 1;
+        const d = from + (old ? 5 : -50) + rnd() * (L - from + (old ? 135 : 190)), s = rnd() < 0.5 ? -1 : 1;
         const x = center(d) + s * (width(d) + 2.5 + Math.pow(rnd(), 1.4) * 62);
         if (d < 30 && Math.abs(x) < 30) continue;
         if (place.trail && d > L - 25 && d < L + 75 && Math.abs(x - center(d)) < 40) continue; // terreno da casa
@@ -123,8 +128,8 @@
     scatter('pine', place.forest);
     scatter('rock', place.sideRocks);
 
-    const skiers = [];
-    const many = crowd === null ? place.skiers : crowd ? CROWD : 0;
+    const skiers = old ? old.skiers : [];
+    const many = old ? 0 : crowd === null ? place.skiers : crowd ? CROWD : 0;
     for (let i = 0; i < many; i++)
       skiers.push({ d0: crowd ? (place.free ? 60 : 24) + i * 9 : 190 + i * (L - 420) / Math.max(1, many - 1), phase: rnd() * 6, speed: place.topSpeed * ((crowd ? 0.2 : 0.42) + rnd() * (crowd ? 0.22 : 0.12)), wide: crowd ? 0.35 + rnd() * 0.4 : 0.55 });
 
@@ -137,7 +142,7 @@
     }
     const near = d => { const k = Math.floor(d / 10); return [k - 1, k, k + 1].flatMap(i => buckets.get(i) || []); };
 
-    return { place, length: L, width, center, height, grade, bend, steepest, line, gates: place.free ? [] : gates, ramps, obstacles, scenery, skiers, crowd: !!crowd, near };
+    return { place, length: L, width, center, height, grade, bend, steepest, line, gates: place.free ? [] : gates, ramps, obstacles, scenery, skiers, crowd: old ? old.crowd : !!crowd, near, from, phase, tables, flat, fall };
   }
 
   function rampLift(course, x, d) {
@@ -183,7 +188,7 @@
   // Avança a descida em dt segundos. input: { steer: -1..1, brake, jump }. Devolve os eventos do passo.
   function step(course, s, input, dt) {
     const events = [], p = course.place, c = s.body;
-    if (!s.finished) s.time += dt;
+    if (!s.finished && s.d >= course.from) s.time += dt;
     s.safe = Math.max(0, s.safe - dt);
 
     for (const k of s.skiers) {

@@ -123,5 +123,17 @@ test('cada lugar do mapa tem alfinete, trilha plana no fim e entrada livre na mo
     assert.equal(s.trail.spot, s.id); assert.ok(L > 450 && L < 1000, s.id); assert.ok(Math.abs(c.height(c.center(L), L) - c.height(c.center(L + 60), L + 60)) < .4, s.id + ' termina no plano');
     assert.ok(!c.obstacles.some(o => o.d > L - 5) && !c.scenery.some(o => o.d > L - 20 && o.d < L + 70 && Math.abs(o.x - c.center(o.d)) < 30), s.id + ' tem terreno limpo');
   }
-  for (const home of [K.mountain, K.spot('leo').home, K.spot('pais').home]) { const c = K.makeCourse(home, true), f = K.findFork(c, 0, 0, 1); assert.ok(f && f.d < 380, home.id); assert.ok(c.near(f.d).every(o => Math.hypot(o.x - f.x, o.d - f.d) > 3)); }
+});
+
+test('marcar um lugar emenda a trilha na pista sem mudar o que já está perto', () => {
+  const K = SKI, trails = K.spots.filter(s => !s.piste).map(s => s.trail);
+  for (const start of [...K.places, K.mountain, K.spot('leo').home, K.spot('leo').trail]) for (const next of [...trails, K.places[1], K.places[3]]) {
+    const a = K.makeCourse(start, true), at = 60 + K.archAhead(24), b = K.makeCourse(next, null, { course: a, at }), id = start.id + ' > ' + next.id;
+    assert.equal(b.from, Math.round(at)); assert.equal(b.length, b.from + K.makeCourse(next).length);
+    for (let d = -30; d < b.from; d += 7) for (const x of [-20, 0, 9]) assert.ok(Math.abs(a.height(x + a.center(d), d) - b.height(x + b.center(d), d)) < 1e-6, id + ' igual em ' + d);
+    for (let d = b.from - 4; d < b.from + 90; d += .5) { assert.ok(Math.abs(b.height(b.center(d + .5), d + .5) - b.height(b.center(d), d)) < .75, id + ' sem degrau em ' + d); assert.ok(Math.abs(b.center(d + .5) - b.center(d)) < .6, id); }
+    const keep = o => o.d < b.from - 15; assert.equal(a.obstacles.filter(keep).length, b.obstacles.filter(keep).length); assert.ok(!b.obstacles.some(o => Math.abs(o.d - b.from) < 12 && Math.abs(o.x - b.center(o.d)) < 4.5), id + ' arco livre');
+    if (b.gates.length) assert.ok(b.gates[0].d > b.from + 60);
+    const c = K.makeCourse(trails[2], null, { course: b, at: b.length - 80 }); assert.ok(Number.isFinite(c.height(3, c.length)) && Math.abs(c.height(0, 100) - b.height(0, 100)) < 1e-6); // desvio em cima de desvio
+  }
 });

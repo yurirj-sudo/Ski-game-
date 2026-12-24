@@ -81,7 +81,7 @@
     try { setupView(); } catch { return; }
     if (loaded !== place.id + pick.crowd) { world?.dispose(); course = K.makeCourse(place, place.trail ? null : pick.crowd === 'cheia'); world = null; }
     // Mundo novo a cada descida: bandeiras e marcas na neve voltam ao começo
-    world?.dispose(); fork = facade = ride = parked = null; world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd; if (place.trail) trailWorld();
+    world?.dispose(); facade = ride = parked = base = null; crossed = true; world = K.makeWorld(course, renderer); loaded = place.id + pick.crowd; if (place.trail) { trailEnd(); signs(); }
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root); drawMinimap();
   }
 
@@ -101,13 +101,13 @@
     touchy();
     $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra';
     $('hint').style.opacity = 1; $('hint').hidden = false;
-    findWay(); setState('count'); placeCamera(1, true); hud();
+    if (target) join(K.spot(target)); setState('count'); placeCamera(1, true); hud();
   }
   function touchy() { if (matchMedia('(pointer:coarse)').matches) body.classList.add('is-touch'); }
   // Câmera atrás do jogador. Ela inclina menos que a neve: assim a ladeira aparece caindo à frente,
   // com o horizonte no alto da tela e o jogador mais embaixo nos paredões.
   function placeCamera(dt, snap) {
-    if (house) house.visible = run.d < 170; if (facade) facade.visible = run.d > course.length - 290;
+    if (house) house.visible = run.d < 170; seeFacade(run.d);
     const back = (4.4 + run.speed * .03) * prefs.num('camera'), bend = course.bend(run.d + 6), angle = bend * .8 + (run.travel - bend) * .4, d = run.d - back * Math.cos(angle), y = world.ground(run.x, run.d) + run.air;
     const x = run.x - Math.sin(angle) * back, ease = r => snap ? 1 : 1 - Math.exp(-dt * r);
     const steep = K.clamp((course.grade(run.d + 5) + course.grade(run.d + 14)) / 2, 0, 1);
@@ -256,52 +256,60 @@
 
   // ---------- lugares marcados no mapa ----------
   // target = lugar marcado. No meio da descida aparece um arco laranja que leva para a trilha dele; a trilha termina na porta
-  let target = null, fork = null, facade = null, crossing = false, side = 1;
+  let target = null, facade = null, crossing = false, crossed = true, base = null; // base = percurso antes do desvio, para poder desmarcar até o arco
   const heading = (f, a, b) => Math.atan2(f(b) - f(a), b - a);
-  function trailWorld() {
-    const s = K.spot(place.spot), L = course.length, pts = []; for (let d = 55; d < L - 12; d += 34) { const x = course.line(d); if (course.near(d).every(o => Math.hypot(o.x - x, o.d - d) > o.r + 1.8) && !course.ramps.some(q => Math.abs(q.d + 3 - d) < 8 && Math.abs(q.x - x) < 4)) pts.push([x, d, heading(course.line, d - 4, d + 4)]); }
-    world.guide(pts); if (!s.house) return;
-    const h = K.houses[s.house](world), g = h.g, x = course.center(L), y = world.ground(x, L + K.HOUSE); g.position.set(x, y, -(L + K.HOUSE)); g.rotation.y = Math.PI; world.scene.add(g); facade = g; for (const q of [...h.rooms, { x: 0, z: 1, l: 0 }]) h.update(0, 1 / 60, q, q.l || 0);
-    const [x0, , x1, z1] = h.box; world.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8];
+  // Casa no fim da trilha
+  function trailEnd() {
+    if (facade) { world.scene.remove(facade); facade = null; } const s = place.trail && K.spot(place.spot), L = course.length; if (!s?.house) return;
+    const h = K.houses[s.house](world); K.village?.(h, world, s.id, true); const g = h.g, x = course.center(L), y = world.ground(x, L + K.HOUSE); g.position.set(x, y, -(L + K.HOUSE)); g.rotation.y = Math.PI; world.scene.add(g); facade = g; for (const q of [...h.rooms, { x: 0, z: 1, l: 0 }, { x: 0, z: -14, l: 0 }]) h.update(0, 1 / 60, q, q.l || 0);
+    const [x0, , x1, z1] = h.inner || h.box; g.userData.shelter = [x - x1 + 1.5, -(L + K.HOUSE) - z1 + 1.5, x - x0 - 1.5, -(L + K.HOUSE) - .5, y + 8]; g.visible = false;
   }
-  function findWay(missed) {
-    fork = null; gpsAt = -9; if (!world || !run) return; const s = target && K.spot(target);
-    if (!s || place.trail && place.spot === target || s.piste === place) { if (!place.trail) world.guide(null); return; }
-    fork = K.findFork(course, run.d, run.speed, side); side = -side; if (!fork) { if (!place.trail) world.guide(null); return; }
-    const from = fork.from = run.d, line = d => K.forkLane(course, from, fork.x, fork.d, d), pts = []; for (let d = Math.max(run.d + 16, 6); d < fork.d - 3; d += 9) pts.push([line(d), d, heading(line, d - 3, d + 3)]);
-    world.guide(pts, { ...fork, text: s.arch, color: s.color }); if (missed) { toast('Passou do arco. Tem outro logo à frente'); spoke.key = ''; }
+  function seeFacade(d) { if (!facade) return; facade.visible = d > course.length - 290; if (facade.visible) world.shelter = facade.userData.shelter; }
+  // Setas na neve e o arco com o nome do lugar
+  function signs() {
+    const s = place.trail && K.spot(place.spot), L = course.length, at = course.from, pts = []; if (!s && !at) return world.guide(null);
+    for (let d = at ? Math.max(16, (run?.d || 0) + 14) : 55; d < (s ? L - 12 : at - 5); d += d < at ? 13 : 34) { const x = course.line(d); if (course.near(d).every(o => Math.hypot(o.x - x, o.d - d) > o.r + 1.8) && !course.ramps.some(q => Math.abs(q.d + 3 - d) < 8 && Math.abs(q.x - x) < 4)) pts.push([x, d, heading(course.line, d - 4, d + 4)]); }
+    const t = s || K.spots.find(q => q.piste === place); world.guide(pts, at ? { x: course.center(at), d: at, half: course.width(at) * .8, text: t.arch, color: t.color } : null);
   }
+  // Marcou um lugar: a pista à frente vira o caminho até lá, sem trocar de tela. O que já está perto não muda
+  function join(s) {
+    const next = s.piste || s.trail; if (!world || !run || run.finished || place === next) return; const d = Math.max(0, run.d);
+    if (base && d < course.from - 20) { Object.assign(course, base.course); place = base.place; } base = { course: { ...course }, place }; if (place === next) { base = null; return relay(); }
+    Object.assign(course, K.makeCourse({ ...next, look: course.place.look, ice: course.place.ice || next.ice }, null, { course: base.course, at: d + K.archAhead(run.speed) }));
+    place = next; crossed = false; loaded = ''; run.nextGate = run.passed = run.missed = run.streak = run.jumps = run.time = 0; relay();
+  }
+  function relay() { world.lay(); trailEnd(); signs(); drawMinimap(); gpsAt = -9; bendSaid = 0; told = 0; }
+  // Desmarcou antes do arco: o caminho de antes volta. Depois do arco, a trilha segue até o fim
+  function unmark() { target = null; if (base && world && run && run.d < course.from - 20) { Object.assign(course, base.course); place = base.place; crossed = true; run.nextGate = course.gates.filter(g => g.d < run.d).length; relay(); } base = null; }
+  let told = 0;
   function goalPill() {
-    const s = target && K.spot(target); $('gps').toggleAttribute('hidden', !s); $('minimap').toggleAttribute('hidden', !!s); if (!s) { $('goal').hidden = true; $('aim').setAttribute('visibility', 'hidden'); return; }
-    $('goal').hidden = false; $('goalName').textContent = s.name; const there = place.trail && place.spot === target, left = Math.max(0, Math.round(there ? course.length - run.d : fork ? fork.d - run.d : 0));
-    const turn = there ? bearing(course.line(Math.min(run.d + 34, course.length)), run.d + 34) : fork ? bearing(K.forkLane(course, fork.from, fork.x, fork.d, Math.min(run.d + 40, fork.d)), Math.max(run.d + 8, Math.min(run.d + 40, fork.d))) : 0;
-    $('goalHow').textContent = there ? `${left} m até a porta` : s.piste === place ? 'É esta pista' : fork ? `Arco ${sideOf(bearing(fork.x, fork.d))}, ${left} m` : 'Desça até o fim para continuar'; $('goalArrow').style.transform = `rotate(${(K.clamp(turn, -2.8, 2.8) * 57.3).toFixed(0)}deg)`;
-    drawGps(there); guideVoice(s, there, left, turn);
-    $('aim').setAttribute('visibility', fork ? 'visible' : 'hidden'); if (fork) { const [a, b] = mapAt(fork.x, fork.d); $('aim').setAttribute('cx', a); $('aim').setAttribute('cy', b); }
-    if (!fork || crossing || !['run', 'moto'].includes(state) || run.d < fork.d) return; if (Math.abs(run.x - fork.x) < fork.half && !run.down) goSpot(s, run.speed); else if (run.d > fork.d + 6 && run.d < fork.d + 40) findWay(true);
+    if (!crossed && run.d >= course.from && ['run', 'moto'].includes(state)) { crossed = true; K.sound.gate(); if (!place.trail) { const p = K.spots.find(q => q.piste === place); target = null; toast(p.name + ': valendo!'); if (prefs.num('voz')) K.speak(p.name + '. Valendo!', 1.05); } }
+    const s = target && K.spot(target); $('gps').toggleAttribute('hidden', !s); $('minimap').toggleAttribute('hidden', !!s); if (!s) { $('goal').hidden = true; return; }
+    $('goal').hidden = false; $('goalName').textContent = s.name; const left = Math.max(0, Math.round((s.piste ? course.from : course.length) - run.d)), aim = Math.min(run.d + 34, course.length), turn = bearing(course.line(aim), aim);
+    $('goalHow').textContent = s.piste ? `Começa em ${left} m` : `${left} m até a porta`; $('goalArrow').style.transform = `rotate(${(K.clamp(turn, -2.8, 2.8) * 57.3).toFixed(0)}deg)`;
+    drawGps(); guideVoice(s, run.d >= course.from, left, turn);
   }
   // ---------- GPS: mapinha com o caminho sempre para cima e voz que avisa as curvas ----------
   const bearing = (x, d) => { const a = Math.atan2(x - run.x, d - run.d) - (run.heading || 0); return Math.atan2(Math.sin(a), Math.cos(a)); }, sideOf = a => Math.abs(a) < .16 ? 'em frente' : Math.abs(a) > 2.2 ? 'atrás de você' : a > 0 ? 'à direita' : 'à esquerda';
   let gpsAt = 0, gpsTurn = 0, spoke = { t: -99, key: '' }, bendSaid = 0;
-  function drawGps(there) {
+  function drawGps() {
     if (clock - gpsAt < .07 && clock >= gpsAt) return; const jump = clock - gpsAt > 1 || clock < gpsAt; gpsAt = clock; const want = run.heading || 0; gpsTurn = jump ? want : gpsTurn + Math.atan2(Math.sin(want - gpsTurn), Math.cos(want - gpsTurn)) * .25;
     const c = Math.cos(gpsTurn), n = Math.sin(gpsTurn), Z = .82, at = (x, d) => { const X = (x - run.x) * Z, D = (d - run.d) * Z; return [(54 + X * c - D * n).toFixed(1), (112 - X * n - D * c).toFixed(1)]; }, path = f => { const p = []; for (let d = Math.max(-6, run.d - 60); d <= Math.min(course.length + 30, run.d + 170); d += 10) p.push(at(f(d), d).join(' ')); return p; };
     const L = path(d => course.center(d) - course.width(d)), Rr = path(d => course.center(d) + course.width(d)).reverse(); let way = '', pin = '';
-    const end = there ? course.length + 20 : fork ? fork.d : 0; if (end) { const p = [at(run.x, run.d)]; for (let d = run.d + 12; d < end && d < run.d + 180; d += 9) p.push(at(there ? course.line(Math.min(d, course.length)) : K.forkLane(course, fork.from, fork.x, fork.d, d), d)); const last = at(there ? course.center(course.length) : fork.x, end); if (end < run.d + 180) p.push(last); way = 'M' + p.map(q => q.join(' ')).join('L'); pin = `<g transform="translate(${last})"><path d="M0 0C-2-5-9-8-9-15a9 9 0 0 1 18 0C9-8 2-5 0 0z" fill="${K.spot(target).color}" stroke="#fff" stroke-width="2.5"/></g>`; }
+    const end = place.trail ? course.length + 20 : course.from; if (end > run.d) { const p = [at(run.x, run.d)]; for (let d = run.d + 12; d < end && d < run.d + 180; d += 9) p.push(at(course.line(Math.min(d, course.length)), d)); const last = at(course.center(Math.min(end, course.length)), end); if (end < run.d + 180) p.push(last); way = 'M' + p.map(q => q.join(' ')).join('L'); pin = `<g transform="translate(${last})"><path d="M0 0C-2-5-9-8-9-15a9 9 0 0 1 18 0C9-8 2-5 0 0z" fill="${K.spot(target).color}" stroke="#fff" stroke-width="2.5"/></g>`; }
     $('gps').innerHTML = `<rect width="108" height="150" fill="#b9d2ea"/><path d="M${[...L, ...Rr].join('L')}Z" fill="#fff"/>${way ? `<path d="${way}" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/><path d="${way}" fill="none" stroke="#ff5a1f" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>` : ''}${pin}<path d="M54 100l9 20-9-5-9 5z" fill="#1467cf" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>`;
   }
   function tell(key, text, gap = 2.2) { if (spoke.key === key || clock - spoke.t < gap && clock >= spoke.t) return false; spoke = { t: clock, key }; if (prefs.num('voz')) K.speak(text, 1.05); return true; }
   function guideVoice(s, there, left, turn) {
-    if (crossing || !['run', 'moto'].includes(state) || run.down) return; const say10 = Math.max(10, Math.round(left / 10) * 10);
-    if (Math.abs(turn) > 2.2 && run.speed > 3) return tell('volta', 'Faça o retorno', 6);
+    if (crossing || !['run', 'moto'].includes(state) || run.down || run.finished) return; const say10 = Math.max(10, Math.round(left / 10) * 10);
+    if (Math.abs(turn) > 2.2 && run.speed > 3 && left > 40) return tell('volta', 'Faça o retorno', 6);
     if (there) {
       if (!bendSaid || bendSaid.place !== place) { if (tell('trilha', `Trilha certa. ${say10} metros até o fim`)) bendSaid = { place, side: 0, near: false }; return; }
       if (left < 190 && !bendSaid.near) { if (tell('perto', `Faltam ${say10} metros. Siga em frente`)) bendSaid.near = true; return; }
       const a = heading(course.line, run.d + 2, run.d + 14), b = heading(course.line, run.d + 48, run.d + 66), q = b - a, w = Math.abs(q) > .3 ? Math.sign(q) : 0; if (!w) bendSaid.side = 0; else if (w !== bendSaid.side && left > 120 && tell('curva' + Math.round(run.d), w > 0 ? 'Curva à direita' : 'Curva à esquerda', 3)) bendSaid.side = w; return;
     }
-    if (!fork) return; const dir = sideOf(bearing(fork.x, fork.d)); if (left > 60) { if (!fork.said) fork.said = tell('arco' + fork.d, `${s.name}. Arco ${dir}, em ${say10} metros`); } else if (left < 55 && !fork.near) fork.near = tell('entre' + fork.d, dir === 'em frente' ? 'Entre no arco, em frente' : `Vire ${dir} e entre no arco`);
+    const far = Math.round((course.from - run.d) / 10) * 10; if (far > 60) { if (!told && tell('arco' + course.from, `${s.name}. Siga em frente, arco em ${far} metros`)) told = 1; } else if (told < 2 && tell('entre' + course.from, 'Passe por baixo do arco')) told = 2;
   }
-  // Troca de percurso sem parar: a tela clareia e o jogador sai já descendo na trilha
   // ---------- moto de neve ----------
   // Fica estacionada ao lado de cada casa. Serve para subir, descer e ir até outro lugar marcado; os esquis vão presos atrás
   const MOTO = { mansao: '#ff5a1f', leo: '#1a1c22', bia: '#8a4fc2', pais: '#2f6b4a', ze: '#d9a93c', cafe: '#2f5d50', acampamento: '#2f7f9a' }, PARK = [6.6, -3.3];
@@ -313,7 +321,7 @@
   function mount() { const h = home; h.hide(true); if (h.gear) pick.gear = h.gear; parked = h; home = null; startMoto({ x: PARK[0], d: -PARK[1], dir: -.5 }); $('hint').textContent = body.classList.contains('is-touch') ? 'Empurre o controle para a frente para acelerar e para os lados para virar' : '↑ acelera, ↓ freia e dá ré, ← → viram'; $('hint').style.opacity = 1; }
   function startMoto(at) {
     bike ||= K.makeMoto(world.env, MOTO[spotNow?.id] || '#ff5a1f'); rider.root.visible = false; world.others.forEach(o => { o.root.visible = false; }); world.allAround = true; keys.clear(); touches.clear(); $('pushBtn').hidden = true; $('hud').style.setProperty('--c', K.colors[place.color].hex);
-    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); findWay(); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
+    ride = K.rideMoto({ world, course, who: pick.who, moto: bike, at, gear: pick.gear, top: K.moto.TOP * prefs.num('esquiar') }); Object.assign(run, { x: ride.s.x, d: ride.s.d, speed: 0 }); setState('moto'); ride.step(1 / 60, { steer: 0, gas: 0 }, camera, true); K.sound.push(); offButtons = ''; motoActs(); hud();
   }
   // Perto de casa, desmontar volta a andar a pé; longe, calça o equipamento e desce esquiando
   let offButtons = '';
@@ -322,14 +330,14 @@
     const b = document.createElement('button'); b.textContent = nearHome ? 'Descer da moto' : pick.gear === 'esqui' ? 'Descer e calçar os esquis' : 'Descer e calçar o snowboard'; b.onclick = () => { if (state === 'moto') nearHome ? dismount() : skiFromMoto(); }; $('acts').append(b);
   }
   function dismount() {
-    const { x, d, dir } = ride.s; ride.end(); ride = null; world.allAround = false; world.guide(null); fork = null; home = parked; parked = null; const [x0, z0, x1, z1] = home.house.box, spot = home.house.spots.find(s => s.do === mount);
+    const { x, d, dir } = ride.s; ride.end(); ride = null; world.allAround = false; home = parked; parked = null; const [x0, z0, x1, z1] = home.house.box, spot = home.house.spots.find(s => s.do === mount);
     const px0 = K.clamp(x, x0 + 1, x1 - 1), px = Math.abs(px0) < 4.6 ? 4.6 * (px0 < 0 ? -1 : 1) : px0, pz = K.clamp(-d, z0 + 1.5, -2.2); bike.root.position.x = px; bike.root.position.z = pz; bike.root.position.y = world.ground(px, -pz); const b = spot.box; Object.assign(b, [px - .75, pz - 1.1, px + .75, pz + 1.1]); const s = px > 0 ? -1 : 1; Object.assign(spot, { x: px + s * 1.25, z: pz }); home.moveMark(spot, [px, bike.root.position.y + 1, pz]);
     home.pos.set(px + s * 1.3, 0, pz); home.hide(false); setState('home'); home.refresh(); home.step(1 / 60, stick, camera, true);
   }
   function skiFromMoto() { const { x, d } = ride.s; ride.end(); ride = null; world.allAround = false; bike = null; if (parked) { parked.sleep(); house = parked.group; parked = null; } const room = q => Math.min(9, ...[2, 7, 12, 18].flatMap(k => course.near(d + k).map(o => Math.abs(o.d - d - k) < 6 ? Math.abs(o.x - q) - o.r : 9))), side = [1.4, -1.4, 2.6, -2.6].sort((a, b) => room(x + b) - room(x + a))[0]; hitSnow(pick.gear, x + side, d + .5); } // do lado mais livre
   function motoStep(dt) {
     const k = n => keys.has(n) ? 1 : 0, s = ride.s, over = place.trail && s.d > course.length + 4, input = over ? { steer: 0, gas: s.speed > .4 ? -1 : 0 } : { steer: K.clamp(stick.x + k('right') - k('left'), -1, 1), gas: K.clamp(stick.y * 1.25 + k('up') - k('down'), -1, 1) };
-    ride.step(dt, input, camera); Object.assign(run, { x: s.x, d: s.d, speed: Math.abs(s.speed), travel: s.dir, heading: s.dir }); if (s.speed > 6) $('hint').style.opacity = 0; hud(); if (state !== 'moto' || crossing) return; motoActs(); if (parked) house = null, parked.group.visible = s.d < 230; if (facade) facade.visible = s.d > course.length - 290;
+    ride.step(dt, input, camera); Object.assign(run, { x: s.x, d: s.d, speed: Math.abs(s.speed), travel: s.dir, heading: s.dir }); if (s.speed > 6) $('hint').style.opacity = 0; hud(); if (state !== 'moto' || crossing) return; motoActs(); if (parked) house = null, parked.group.visible = s.d < 230; seeFacade(s.d);
     world.update(dt, clock, camera, ride.moto.root.position); if (over && s.speed < .6) { ride.end(); ride = null; bike = null; finish(true); }
   }
   function goSpot(s, speed = 0) {
@@ -342,16 +350,17 @@
   }
   function mark(id) {
     target = id; const s = id && K.spot(id), from = phoneFrom;
-    if (!s) { if (world && run && from !== 'map') { if (!place.trail) world.guide(null); fork = null; } goalPillSafe(); return; }
-    closePhone(); if (from === 'end') goSpot(s); else if (from === 'map') { s.piste ? (color = s.piste.color, target = null, refresh(), toast('Toque em Subir para ir')) : goSpot(s); } else if (from === 'home') { toast(`Marcado: ${s.name}. Saia pela porta e siga as setas`); if (prefs.num('voz')) K.speak(`Rota para ${s.name}. Saia pela porta para começar`, 1.05); } else { spoke = { t: clock, key: '' }; if (prefs.num('voz')) K.speak(`Rota para ${s.name}`, 1.05); findWay(); hud(); toast('Siga as setas laranja'); }
+    if (!s) { if (['run', 'count', 'home', 'moto'].includes(from)) unmark(); goalPillSafe(); return; }
+    closePhone(); if (from === 'end') goSpot(s); else if (from === 'map') { s.piste ? (color = s.piste.color, target = null, refresh(), toast('Toque em Subir para ir')) : goSpot(s); }
+    else { join(s); spoke = { t: clock, key: '' }; const inside = from === 'home'; if (prefs.num('voz')) K.speak(inside ? `Rota para ${s.name}. Saia pela porta para começar` : `Rota para ${s.name}`, 1.05); if (!inside) hud(); toast(inside ? `Marcado: ${s.name}. Saia pela porta e siga as setas` : `Rota para ${s.name}. É só seguir em frente`); }
     return 'fechou';
   }
   const goalPillSafe = () => { if (run && course && !$('hud').hidden) goalPill(); else $('goal').hidden = true; };
   // Onde o jogador está, no desenho do mapa
   function where() {
     const from = phoneFrom, base = [505, 772]; if (from === 'map' || !place) return { now: true, to: target };
-    const t = run ? K.clamp(run.d / course.length, 0, 1) : 0, s = place.trail ? K.spot(place.spot) : K.spots.find(q => q.home === place), to = target; if (!s) return { here: K.map.along(place.id, t), at: place.id, to, now: from === 'end' };
-    const [x, y] = s.map; if (place.trail) return { here: [x + (1 - t) * 40, y - (1 - t) * 90], to, at: t > .97 ? s.id : null, now: from === 'end' }; const inside = from === 'home'; return { here: inside ? [x, y] : [x + (base[0] - x) * t, y + (base[1] - y) * t], at: inside ? s.id : null, to, now: from === 'end' };
+    const t = run ? K.clamp(run.d / course.length, 0, 1) : 0, s = from === 'home' ? spotNow : place.trail ? K.spot(place.spot) : K.spots.find(q => q.home === place), to = target; if (!s) return { here: K.map.along(place.id, t), at: place.id, to, now: from === 'end' };
+    const [x, y] = s.map; if (place.trail && from !== 'home') return { here: [x + (1 - t) * 40, y - (1 - t) * 90], to, at: t > .97 ? s.id : null, now: from === 'end' }; const inside = from === 'home'; return { here: inside ? [x, y] : [x + (base[0] - x) * t, y + (base[1] - y) * t], at: inside ? s.id : null, to, now: from === 'end' };
   }
 
   // ---------- jogo livre: a mansão no alto da montanha e a casa dos outros ----------
@@ -368,7 +377,7 @@
         onActions: list => { $('acts').replaceChildren(...list.map(a => { const b = document.createElement('button'); b.textContent = a.name; if (a.main) b.className = 'main'; b.onclick = () => { if (state === 'home') a.do(); }; return b; })); },
       });
       $('homeHint').textContent = body.classList.contains('is-touch') ? 'Toque onde quer ir, ou deslize o dedo na esquerda para andar' : 'Clique onde quer ir, ou use as setas. Arraste para olhar, E faz a ação, R corre'; $('homeHint').style.opacity = 1; walked = 0;
-      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
+      const [bx, , bX, bZ] = home.house.box; world.shelter = [bx + 1.5, .5, bX - 1.5, bZ - 1.5, 9]; setState('home'); home.step(1 / 60, stick, camera, true); if (target) join(K.spot(target)); world.update(0, clock, camera, home.pos); $('fade').classList.remove('on'); toast(at.id !== 'mansao' ? 'Você chegou: ' + at.name : hurt ? 'Alta! Hora de descansar em casa' : K.player.name ? `Que bom ter você em casa, ${K.player.name}!` : 'Bem-vindo à sua mansão');
     }, 430);
   }
   // Sinuca e fliperama: a casa espera enquanto a partida corre
@@ -394,7 +403,7 @@
     run = fresh(); run.x = x; run.d = d; run.down = K.RISE * .62; run.safe = 3; acc = shake = lean = lastHeading = 0; input.steer = 0; input.jump = input.trick = false; camera.near = .2;
     rider.root.position.set(x, world.ground(x, d), -d); kit.length = 0; for (const o of [...rider.planks, ...(rider.poles || [])]) { const i = kit.length; world.scene.attach(o); kit.push({ o, i, v: new THREE.Vector3(), w: new THREE.Vector3() }); o.position.set(x + (i % 2 ? .5 : .3), world.ground(x, d) + .06, -d - .8 - i * .1); }
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('hint').textContent = body.classList.contains('is-touch') ? 'Segure o lado esquerdo ou direito da tela para virar' : '← → viram, espaço pula, X faz manobra, ↓ freia, ↑ empurra'; $('hint').style.opacity = 1; $('pushBtn').hidden = true; keys.clear(); touches.clear();
-    findWay(); setState('run'); placeCamera(1, true); hud();
+    setState('run'); placeCamera(1, true); hud();
   }
   let walked = 0; // tempo andando, para esconder a dica
 
@@ -485,7 +494,7 @@
     if (!K.phone.isOpen) return; K.phone.hide(); shot = null; $('phoneBtn').hidden = state === 'end'; $('phoneMoney').textContent = K.cash(wallet.money);
     if (state === 'phone') { setState(phoneFrom); if (ride) { offButtons = 'x'; motoActs(); } }
   }
-  $('phoneBtn').onclick = openPhone; $('mapBtn').onclick = () => openPhone('mapa'); $('goalOff').onclick = () => { target = null; if (!place.trail) world.guide(null); fork = null; goalPill(); };
+  $('phoneBtn').onclick = openPhone; $('mapBtn').onclick = () => openPhone('mapa'); $('goalOff').onclick = () => { unmark(); goalPill(); };
 
   let before = 0;
   function loop(now) {
@@ -626,5 +635,5 @@
     wallet.reload(); readPick(); applySettings(); $('phoneMoney').textContent = K.cash(wallet.money); if (state === 'map') { drawOptions(); refresh(); } if (asking && K.player.name) { asking = false; $('dialog').hidden = true; toast(`Oi de novo, ${K.player.name}!`); }
   });
   if (!K.player.name) Promise.race([synced, new Promise(r => setTimeout(r, window.claude ? 2500 : 0))]).then(askName);
-  K.debug = { get ride() { return ride; }, goSpot, mark, where, get fork() { return fork; }, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { get ride() { return ride; }, goSpot, mark, where, get target() { return target; }, goHome, stick, get home() { return home; }, get match() { return match; }, playAt, get camera() { return camera; }, step, render, endStory, filmFrame, openPhone, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();
