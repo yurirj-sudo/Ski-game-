@@ -27,6 +27,7 @@
     gate: () => { tone(880); tone(1320, .07); }, miss: () => tone(220, 0, .25, 'square', .1, 150),
     count: go => tone(go ? 1046 : 523, 0, go ? .5 : .18, 'square', .12), jump: () => tone(300, 0, .25, 'sine', .2, 620),
     bonus: () => [784, 988, 1318].forEach((f, i) => tone(f, i * .07)), crash: () => { tone(150, 0, .4, 'sawtooth', .28, 40); tone(90, .05, .4, 'sine', .4, 35); },
+    siren: vol => { tone(660, 0, .55, 'triangle', .16 * vol, 670); tone(880, .55, .55, 'triangle', .16 * vol, 870); }, beep: () => tone(980, 0, .09, 'sine', .05),
     finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .13, .3)),
     toggle: () => { muted = !muted; if (master) master.gain.value = muted ? 0 : .8; return muted; }, quiet: () => motion(0, 0, false),
   };

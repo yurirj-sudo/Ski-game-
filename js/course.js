@@ -229,8 +229,8 @@
       const hit = course.near(s.d).find(o => s.air < o.h * o.size && Math.hypot(o.x - s.x, o.d - s.d) < o.r * o.size + c.radius)
         || s.skiers.find(k => s.air < 1.5 && Math.hypot(k.x - s.x, k.d - s.d) < 0.5 + c.radius);
       if (hit) {
-        s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++;
-        events.push({ type: 'crash', kind: hit.kind || 'skier' });
+        const speed = s.speed; s.down = 1.5; s.speed = 0; s.vy = 0; s.onRamp = s.fromRamp = false; s.crashes++;
+        events.push({ type: 'crash', kind: hit.kind || 'skier', speed });
       }
     }
     return events;

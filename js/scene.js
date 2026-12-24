@@ -318,7 +318,7 @@
         col.set([c1.r, c1.g, c1.b], i * 3);
       }
     });
-    geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.userData.keep = true;
+    geo.setAttribute('color', new T.BufferAttribute(col, 3)); 
     const names = SKI.bodies.bones, bones = names.map(() => new T.Bone()), bone = Object.fromEntries(names.map((n, i) => [n, bones[i]])); body.add(...bones);
     const shell = cloth(env, true), plain = cloth(env, false), face = new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 });
     const figure = new T.SkinnedMesh(geo, [shell, plain, plain, face]); figure.castShadow = true; figure.frustumCulled = false; body.add(figure);
@@ -600,7 +600,7 @@
       }
     }
     function markGate(i, ok) { const c = gates[i].cloth; c.color.set(ok ? '#1fbf5f' : '#9aa3b2'); c.emissive.set(ok ? '#1fbf5f' : '#000000'); }
-    function dispose() { envTarget.dispose(); scene.traverse(o => { if (!o.geometry?.userData.keep) o.geometry?.dispose(); if (o.material && ![solid, needles, smoothMat].includes(o.material)) { o.material.map?.dispose(); o.material.dispose(); } }); }
+    function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { m.map?.dispose(); m.dispose(); } }); }
 
     return { scene, env, sun, others, ground, track, puff, update, markGate, dispose };
   }

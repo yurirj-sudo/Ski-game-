@@ -75,6 +75,9 @@
     rider = K.makeRider(pick.who, pick.gear, world.env); world.scene.add(rider.root);
   }
 
+  // Batida acima desta velocidade (m/s) chama o resgate, no máximo uma vez por descida
+  const UGLY = 22;
+  let story = null, storyAt = 0;
   const input = { steer: 0, brake: false, jump: false }, keys = new Set(), touches = new Map();
   let clock = 0, wait = 0, acc = 0, spin = 0, shake = 0, endAt = 0, lean = 0, lastHeading = 0, slow = 0, frames = 0, pitch = 0, yaw = 0;
   const cam = new THREE.Vector3(), goal = new THREE.Vector3();
@@ -84,6 +87,7 @@
       setState('end'); $('hud').hidden = true;
       return dialog('Sem 3D por aqui', '<p>Este navegador está com o WebGL desligado, e o jogo precisa dele. Abra no Chrome, Safari ou Edge atualizado.</p>', 'Tentar de novo', () => location.reload());
     }
+    story?.end(); story = null; storyAt = 0; $('story').hidden = true;
     run = K.newRun(course, pick.who, pick.gear); wait = 3.4; acc = spin = shake = lean = lastHeading = 0; input.steer = 0; keys.clear(); touches.clear(); input.jump = false;
     $('hud').style.setProperty('--c', K.colors[place.color].hex); $('dialog').hidden = true; $('toast').className = ''; $('big').textContent = '';
     const touch = matchMedia('(pointer:coarse)').matches; if (touch) body.classList.add('is-touch');
@@ -119,7 +123,7 @@
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
       else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.bonus) { K.sound.bonus(); toast(`Belo salto! −${K.JUMP_BONUS} s`); } }
-      else if (e.type === 'crash') { K.sound.crash(); shake = .5; spin = 0; world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : 'Tombo!'); }
+      else if (e.type === 'crash') { K.sound.crash(); shake = .5; spin = 0; if (e.speed > UGLY && !run.rescued) { run.rescued = true; run.down = 3; storyAt = clock + 1.3; setTimeout(() => { if (storyAt) $('fade').classList.add('on'); }, 850); } world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : 'Tombo!'); }
       else if (e.type === 'finish') { K.sound.finish(); endAt = clock + 2; }
     }
   }
@@ -159,8 +163,28 @@
     }
   }
 
+  // ---------- resgate ----------
+  function startStory() {
+    storyAt = 0; setState('rescue'); K.sound.quiet(); keys.clear(); touches.clear(); $('toast').className = ''; $('fade').classList.remove('on');
+    rider.root.visible = false; world.others.forEach(o => o.root.visible = false);
+    story = K.makeRescue({ world, course, run, who: pick.who, gear: pick.gear }, {
+      onCaption: text => $('caption').textContent = text, onPart: i => $('fade').classList.toggle('on', i < 0), onEnd: endStory,
+    });
+    $('story').hidden = false;
+  }
+  // Pular em qualquer parte ou assistir até o fim dá no mesmo: volta à descida sem nenhum machucado
+  function endStory() {
+    if (state !== 'rescue') return;
+    story.end(); story = null; $('story').hidden = true; $('fade').classList.remove('on');
+    run.down = .01; run.air = 0; rider.root.visible = true; keys.clear(); touches.clear(); input.steer = 0;
+    lastHeading = run.heading; setState('run'); step(1 / 60); run.safe = 2.5; placeCamera(1, true); toast('Novo em folha!');
+  }
+  $('skipStory').onclick = endStory;
+
   function step(dt) {
     clock += dt;
+    if (state === 'rescue') { story.step(dt, camera.aspect); return; }
+    if (storyAt && clock >= storyAt && state === 'run') { startStory(); story.step(dt, camera.aspect); return; }
     if (state === 'count') {
       const before = Math.ceil(wait); wait -= dt; const n = Math.ceil(wait);
       if (n !== before && n <= 3) { $('big').textContent = n > 0 ? n : 'Já!'; K.sound.count(n <= 0); }
@@ -188,13 +212,13 @@
       placeCamera(dt); world.update(dt, clock, camera, rider.root.position);
     }
   }
-  const render = () => renderer.render(world.scene, camera);
+  const render = () => story ? renderer.render(story.scene, story.camera) : renderer.render(world.scene, camera);
 
   let before = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.05, (now - before) / 1000), real = now - before; before = now;
-    if (!['count', 'run', 'pause', 'end'].includes(state) || !world || !run) return;
+    if (!['count', 'run', 'pause', 'end', 'rescue'].includes(state) || !world || !run) return;
     step(dt); render();
     // Aparelho lento: baixa a resolução e, por último, desliga as sombras
     if (state === 'run' && real < 500) { frames++; if (real > 27) slow++; if (frames >= 90) { if (slow > 45 && quality > .4) { quality = quality > .8 ? .7 : .4; if (quality < .5) world.sun.castShadow = false; resize(); } frames = slow = 0; } }
@@ -231,6 +255,7 @@
   const names = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down' };
   addEventListener('keydown', e => {
     if (state === 'lift' && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); skip?.(); return; }
+    if (state === 'rescue' && !e.repeat && ['Escape', 'Enter'].includes(e.code)) { e.preventDefault(); endStory(); return; }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (state === 'pause') action(); else pause(); return; }
     if (state !== 'run' && state !== 'count') return;
     if (names[e.code]) { keys.add(names[e.code]); e.preventDefault(); }
@@ -250,5 +275,5 @@
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('touchBrake').addEventListener(n, () => keys.delete('down'));
 
   refresh(); requestAnimationFrame(loop);
-  K.debug = { step, render, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
+  K.debug = { step, render, endStory, get story() { return story; }, get run() { return run; }, get course() { return course; }, get state() { return state; }, input, keys, get info() { return renderer.info.render; } };
 })();
