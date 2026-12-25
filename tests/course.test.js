@@ -57,7 +57,9 @@ test('bater derruba, custa tempo e o jogo continua', () => {
   s.x = rock.x; s.d = rock.d - 0.5; s.speed = 10;
   assert.ok(SKI.step(c, s, {}, 1 / 120).some(e => e.type === 'crash'));
   for (let i = 0; i < 660; i++) SKI.step(c, s, {}, 1 / 120); // inclui levantar e calçar
-  assert.equal(s.down, 0); assert.ok(s.d > rock.d - 0.5);
+  assert.equal(s.down, 0);
+  for (let i = 0; i < 1200; i++) SKI.step(c, s, { push: s.speed < 4 }, 1 / 120); // contorna a pedra e segue
+  assert.ok(s.d > rock.d + 5);
 });
 
 test('pular passa por cima da pedra', () => {
@@ -103,7 +105,7 @@ test('do chão, o botão de manobra salta e cai em pé', () => {
 });
 
 test('batida forte arremessa longe; batida fraca, pouco', () => {
-  const far = v => { const o = flat(0.18, { speed: v }); o.c.near = () => [{ kind: 'rock', x: o.s.x, d: 300.5, r: 0.85, h: 0.66, size: 1 }]; const e = run(o, 0.1).find(e => e.type === 'crash'); assert.equal(Math.round(e.speed), v); let top = 0; while (o.s.down) { SKI.step(o.c, o.s, {}, 1 / 120); top = Math.max(top, o.s.air); } return [o.s.d - 300, top]; };
+  const far = v => { const o = flat(0.18, { speed: v }); const rock = [{ kind: 'rock', x: o.s.x, d: 300.5, r: 0.85, h: 0.66, size: 1 }]; o.c.near = () => rock; const e = run(o, 0.1).find(e => e.type === 'crash'); assert.equal(Math.round(e.speed), v); let top = 0; while (o.s.down) { SKI.step(o.c, o.s, {}, 1 / 120); top = Math.max(top, o.s.air); } return [o.s.d - 300, top]; };
   const [a, ha] = far(6), [b, hb] = far(38); assert.ok(a < 6 && ha < 1.2, `fraca ${a} ${ha}`); assert.ok(b > 25 && hb > 1.5, `forte ${b} ${hb}`);
 });
 
@@ -136,4 +138,17 @@ test('marcar um lugar emenda a trilha na pista sem mudar o que já está perto',
     if (b.gates.length) assert.ok(b.gates[0].d > b.from + 60);
     const c = K.makeCourse(trails[2], null, { course: b, at: b.length - 80 }); assert.ok(Number.isFinite(c.height(3, c.length)) && Math.abs(c.height(0, 100) - b.height(0, 100)) < 1e-6); // desvio em cima de desvio
   }
+});
+
+test('ninguém atravessa árvore nem pedra: nem esquiando, nem rolando no tombo', () => {
+  for (const kind of ['pine', 'rock']) for (const speed of [3, 9, 18, 34]) for (const side of [0, 0.3, 0.9]) {
+    const size = kind === 'pine' ? 1 : 1.6, o = flat(0.18, { speed }), t = { kind, x: o.s.x + side, d: 306, ...(kind === 'pine' ? { r: 0.95, h: 9 } : { r: 0.95, h: 0.66 }), size }; o.c.near = () => [t];
+    let deep = 0; for (let i = 0; i < 9 * 60; i++) { SKI.step(o.c, o.s, { push: o.s.speed < 3 }, 1 / 60); if (o.s.air < t.h * size) deep = Math.max(deep, t.r * size - Math.hypot(o.s.x - t.x, o.s.d - t.d)); }
+    assert.ok(deep <= 0, `${kind} ${speed} ${side}: entrou ${deep.toFixed(2)} m`);
+  }
+});
+
+test('árvore de frente segura: o corpo não segue adiante', () => {
+  const o = flat(0.18, { speed: 30 }), t = { kind: 'pine', x: o.s.x, d: 306, r: 0.95, h: 9, size: 1 }; o.c.near = () => [t];
+  let far = 0; do { SKI.step(o.c, o.s, {}, 1 / 60); far = Math.max(far, o.s.d); } while (!o.s.crashes || o.s.fall && o.s.fall.t < o.s.fall.time); assert.ok(far < 306, `foi até ${far}`);
 });

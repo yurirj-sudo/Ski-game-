@@ -98,21 +98,44 @@
     g.setIndex(idx); return g;
   }
 
+  // Bloco de granito: uma esfera cortada por planos (faces e quinas de pedra partida), com desgaste e fendas. Raio 1, topo em 0,7, base enterrada
   function boulder(seed) {
-    const n = valueNoise(seed), g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position, c = [], k = new T.Color(), v = V();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).normalize(); const e = .72 + Math.abs(n(v.x * 1.3 + 7, v.y * 1.3 + 7, v.z * 1.3 + 7) - .5) * 1.1 + n(v.x * 4 + 9, v.y * 4 + 9, v.z * 4 + 9) * .2;
-      p.setXYZ(i, v.x * e * 1.1, v.y * e * .82 + .18, v.z * e);
-    }
-    // normais suaves apesar de os triângulos não dividirem vértices
-    const acc = new Map(), key = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; g.computeVertexNormals(); const N = g.attributes.normal;
-    for (let i = 0; i < p.count; i++) { const q = key(i); if (!acc.has(q)) acc.set(q, V()); acc.get(q).add(v.fromBufferAttribute(N, i)); }
-    for (let i = 0; i < p.count; i++) { v.copy(acc.get(key(i))).normalize(); N.setXYZ(i, v.x, v.y, v.z); const s = SKI.smooth(.45, .68, v.y + (n(p.getX(i) * 5 + 9, p.getZ(i) * 5 + 9) - .5) * .4), m = .55 + n(p.getX(i) * 6 + 20, p.getY(i) * 9 + 20, p.getZ(i) * 6 + 20) * .7; k.setRGB(.17 * m, .155 * m, .15 * m).lerp(new T.Color(.9, .94, 1), s); c.push(k.r, k.g, k.b); }
-    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
+    // A pedra grande e duas lascas caídas no pé dela, tudo dentro do mesmo raio
+    const parts = [[7, 0, 0, 1, 0], [2, .7, .5, .3, 1], [2, -.55, .66, .22, 2]].map(([fine, x, z, size, k]) => { const g = chip(seed + k * 7, fine); if (k) { g.rotateY(seed + k); g.scale(size, size * 1.1, size); g.translate(x, 0, z); } return g; }), g = new T.BufferGeometry();
+    for (const [name, n] of [['position', 3], ['normal', 3], ['uv', 2]]) { const all = new Float32Array(parts.reduce((q, o) => q + o.attributes[name].array.length, 0)); let at = 0; for (const o of parts) { all.set(o.attributes[name].array, at); at += o.attributes[name].array.length; } g.setAttribute(name, new T.BufferAttribute(all, n)); }
+    return g;
   }
+  function chip(seed, fine) {
+    const n = valueNoise(seed * 1.7), rnd = SKI.random(seed), g = new T.IcosahedronGeometry(1, fine), p = g.attributes.position, v = V(), cuts = [], long = .74 + rnd() * .2;
+    for (let i = 0; i < 15; i++) { const a = i * 2.4 + rnd(), y = -.15 + rnd() * rnd() * 1.9; cuts.push([V(Math.cos(a), y, Math.sin(a)).normalize(), .6 + rnd() * .26]); } { const a = rnd() * 6.28; cuts.push([V(Math.cos(a) * .5, 1, Math.sin(a) * .5).normalize(), .66]); }
+    let wide = 0, top = 0; const pts = new Map(), key = v => `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`, ids = [];
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); const k = key(v); ids.push(k); if (pts.has(k)) continue; const q = v.clone();
+      for (const [c, d] of cuts) { const o = q.dot(c) - d; if (o > 0) q.addScaledVector(c, -o * .93); }
+      const crack = Math.abs(n(v.x * 2.1 + 9, v.y * 3.4 + 9, v.z * 2.1 + 9) - .5), e = 1 + (n(v.x * 3 + 5, v.y * 3 + 5, v.z * 3 + 5) - .5) * .13 + (n(v.x * 9 + 5, v.y * 9 + 5, v.z * 9 + 5) - .5) * .045 - Math.max(0, .035 - crack) * 1.6;
+      q.multiplyScalar(e); q.z *= long; pts.set(k, q); if (q.y > -.2) wide = Math.max(wide, Math.hypot(q.x, q.z)); top = Math.max(top, q.y);
+    }
+    ids.forEach((k, i) => { const q = pts.get(k); p.setXYZ(i, q.x / wide, q.y > 0 ? q.y / top * .7 : q.y * .7, q.z / wide); });
+    // Normais somadas por ponto: quinas suaves de pedra gasta
+    g.computeVertexNormals(); const N = g.attributes.normal, acc = new Map(); ids.forEach((k, i) => { if (!acc.has(k)) acc.set(k, V()); acc.get(k).add(v.fromBufferAttribute(N, i)); }); ids.forEach((k, i) => { v.copy(acc.get(k)).normalize(); N.setXYZ(i, v.x, v.y, v.z); });
+    return g;
+  }
+  // Granito: grãos, manchas, líquen e veios em 3 direções; a neve assenta no que olha para cima e se junta no pé
+  const granite = patch(new T.MeshLambertMaterial(), {}, 'vec4 at0=vec4(position,1.);\n#ifdef USE_INSTANCING\nat0=instanceMatrix*at0;vN=normalize(mat3(instanceMatrix)*normal);vK=vec3(instanceMatrix[3].xz*.37,position.y);\n#else\nvN=normal;vK=position;\n#endif\nvW=at0.xyz;vL=position;', {
+    top: 'varying vec3 vK;varying vec3 vL;vec4 tri(sampler2D m,vec3 p,vec3 n){vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;return texture2D(m,p.zy)*w.x+texture2D(m,p.xz)*w.y+texture2D(m,p.xy)*w.z;}',
+    color_fragment: `vec3 nn=normalize(vN);vec4 big=tri(noise,vW*.16,nn),mid=tri(noise,vW*.62,nn),fine=tri(noise,vW*2.9,nn);
+      float tone=big.r*.55+mid.g*.45;vec3 stone=mix(vec3(.105,.103,.105),vec3(.36,.335,.31),smoothstep(.25,.75,tone));
+      stone*=.62+fine.g*.8;stone=mix(stone,vec3(.52,.5,.48),smoothstep(.62,.74,fine.b)*.35);stone*=1.-.6*(1.-smoothstep(.0,.035,abs(mid.r-.5)))*step(.45,big.g);
+      stone=mix(stone,vec3(.30,.31,.17),smoothstep(.6,.72,tri(noise,vW*.95+3.7,nn).b)*.45*smoothstep(-.1,.4,nn.y));
+      stone*=mix(.45,1.,smoothstep(-.05,.3,vL.y));
+      float lay=nn.y+(mid.g-.5)*.55+(fine.g-.5)*.22,snowy=smoothstep(.66,.8,lay)*smoothstep(.12,.4,vL.y)+smoothstep(.16,.02,vL.y+(mid.b-.5)*.22);
+      diffuseColor.rgb=mix(stone,vec3(.91,.95,1.),clamp(snowy,0.,1.));`,
+    normal_fragment_maps: `{vec3 q=vW*1.5;float e=.02;vec3 m=normalize(vN);float h0=tri(noise,q,m).g;vec3 gr=vec3(tri(noise,q+vec3(e,0.,0.),m).g-h0,tri(noise,q+vec3(0.,e,0.),m).g-h0,tri(noise,q+vec3(0.,0.,e),m).g-h0);normal=normalize(normal-(viewMatrix*vec4(gr,0.)).xyz*4.5*(1.-clamp(snowy,0.,1.)*.8));}`,
+  });
+  { const old = granite.onBeforeCompile; granite.onBeforeCompile = sh => { old(sh); sh.vertexShader = 'varying vec3 vK;varying vec3 vL;\n' + sh.vertexShader; }; }
   const smoothMat = new T.MeshLambertMaterial({ vertexColors: true });
   const models = {
-    pine: [() => fir(1, 5.6, 1.45, 8), () => fir(5, 6.6, 1.35, 9), () => fir(8, 4.4, 1.3, 7)], rock: [() => boulder(3), () => boulder(11)],
+    pine: [() => fir(1, 5.6, 1.45, 8), () => fir(5, 6.6, 1.35, 9), () => fir(8, 4.4, 1.3, 7)], rock: [() => boulder(3), () => boulder(11), () => boulder(27), () => boulder(42)],
     log: [() => merge([[cyl(.27, .3, 2.3, 14), '#4d3526', 0, .27, 0, 0, 0, Math.PI / 2], [new T.CapsuleGeometry(.2, 1.7, 4, 10), SNOW, 0, .42, 0, 0, 0, Math.PI / 2], [cyl(.25, .25, .04, 14), '#b98f62', 1.17, .27, 0, 0, 0, Math.PI / 2], [cyl(.25, .25, .04, 14), '#b98f62', -1.17, .27, 0, 0, 0, Math.PI / 2]])],
     snowman: [() => merge([[ball(.55, 4), SNOW, 0, .45], [ball(.4, 4), SNOW, 0, 1.12], [ball(.28, 4), SNOW, 0, 1.62], [cone(.045, .34, 8), '#e06a1c', 0, 1.62, .4, Math.PI / 2], [ball(.035, 1), '#15181f', -.1, 1.72, .25], [ball(.035, 1), '#15181f', .1, 1.72, .25],
       [new T.TorusGeometry(.25, .065, 8, 20), '#b3202c', 0, 1.4, 0, Math.PI / 2], [cyl(.012, .02, .8, 5), '#3f2c20', .6, 1.3, 0, 0, 0, -1], [cyl(.012, .02, .8, 5), '#3f2c20', -.6, 1.3, 0, 0, 0, 1]])],
@@ -493,7 +516,7 @@
     // Paisagem do percurso. lay() refaz tudo quando o percurso muda no meio da descida
     let land = null, chunks, gates, towers, chairs, cableAt, bottom;
     function lay() {
-    if (land) { scene.remove(land); land.traverse(o => { if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { m.map?.dispose(); m.dispose(); } }); }
+    if (land) { scene.remove(land); land.traverse(o => { if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat, granite].includes(m)) { m.map?.dispose(); m.dispose(); } }); }
     const p = course.place, lifted = !p.trail || course.from > 0; land = new T.Group(); scene.add(land); bottom = ground(course.center(course.length), course.length) - 45; land.add(terrain(course, dir));
     // Árvores, pedras etc. em blocos de 120 m: só o que está perto é desenhado
     const groups = new Map(), M = new T.Matrix4(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), RIGHT = V(1, 0, 0), S = V(), P = V();
@@ -505,9 +528,9 @@
     chunks = []; const geo = {}, tint = new T.Color();
     for (const [k, list] of groups) {
       const id = k.split('|')[0], kind = id.slice(0, -1); geo[id] ||= models[kind][+id.at(-1)]();
-      const im = new T.InstancedMesh(geo[id], kind === 'pine' ? needles : smoothMat, list.length);
+      const im = new T.InstancedMesh(geo[id], kind === 'pine' ? needles : kind === 'rock' ? granite : smoothMat, list.length);
       list.forEach((o, i) => {
-        P.set(o.x, ground(o.x, o.d) - .06, -o.d); S.setScalar(o.size);
+        P.set(o.x, ground(o.x, o.d) - (kind === 'rock' ? .04 : .06), -o.d); S.setScalar(o.size);
         const lying = kind === 'rock' || kind === 'log', tilt = Math.atan((ground(o.x, o.d + 1) - ground(o.x, o.d - 1)) / 2);
         if (!lying) P.y -= Math.abs(tilt) * .3 * o.size;
         Q.setFromAxisAngle(UP, kind === 'log' || kind === 'snowman' ? (o.turn - 3.14) * .15 : o.turn);
@@ -665,7 +688,7 @@ const looks = course.crowd ? [outfits.outro2, outfits.outro, ...Object.values(SK
       }
     }
     function markGate(i, ok) { const c = gates[i].cloth; c.color.set(ok ? '#1fbf5f' : '#9aa3b2'); c.emissive.set(ok ? '#1fbf5f' : '#000000'); }
-    function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat].includes(m)) { if (!m.map?.userData.keep) m.map?.dispose(); m.dispose(); } }); }
+    function dispose() { envTarget.dispose(); scene.traverse(o => { o.skeleton?.dispose(); if (!o.geometry?.userData.keep) o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && ![solid, needles, smoothMat, granite].includes(m)) { if (!m.map?.userData.keep) m.map?.dispose(); m.dispose(); } }); }
 
     // Caminho marcado no mapa: setas laranja na neve e, na entrada, um arco com o nome do lugar
     const arrowMat = new T.MeshBasicMaterial({ color: '#ff5a1f', side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); let route = null;

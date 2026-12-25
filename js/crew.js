@@ -14,7 +14,7 @@
     if (Math.abs(clamp(off + b.side * room, -W, W) - off) < 2 && b.t - (b.flip ?? -9) > 2.5) { b.side *= -1; b.flip = b.t; } // sem espaço deste lado: troca
     let x = c + clamp(off + b.side * room + Math.sin(b.t * 1.25 + b.phase) * .7, -W, W);
     for (const o of pals) if (o !== b && outer && Math.abs(o.d - b.d) < 3.5 && Math.abs(o.x - x) < 1.7) x = o.x + b.side * 1.7;
-    const reach = 5 + b.speed * .75; for (const o of [...course.near(b.d + 4), ...course.near(b.d + 24), ...run.skiers]) { const r = (o.kind ? o.r * (o.size || 1) : .7) + 1.1, q = o.d - b.d; if (q > -1.5 && q < reach && Math.abs(x - o.x) < r) x = o.x + ((x - o.x || b.side) < 0 || o.x > c + W - r ? -r : r); }
+    const reach = 5 + b.speed * .65; for (const o of [...course.near(b.d + 4), ...course.near(b.d + 24), ...run.skiers]) { const r = (o.kind ? o.r * (o.size || 1) : .7) + .95, q = o.d - b.d; if (q > -1.5 && q < reach && Math.abs(x - o.x) < r) x = o.x + ((x - o.x || b.side) < 0 || o.x > c + W - r ? -r : r); }
     if (ahead > -2.5 && ahead < 7 && (x - run.x) * (side || b.side) < 1.9 * Math.abs(side || 1)) x = run.x + Math.sign(side || b.side) * 2.3; // não corta a frente do jogador
     const lim = Math.max(.6, b.speed * .62), vx = b.speed < .25 ? 0 : clamp((x - b.x) * 1.7, -lim, lim), aim = b.speed < .4 && still ? -b.side * 1.15 : Math.atan2(vx, Math.max(1.2, b.speed)); if (!fly) b.heading += near(aim - b.heading) * (1 - Math.exp(-dt * 5));
     if (b.speed > .05) { b.x += Math.sin(clamp(b.heading, -.9, .9)) * b.speed * dt; b.d += Math.cos(clamp(b.heading, -.9, .9)) * b.speed * dt; }

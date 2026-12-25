@@ -21,7 +21,7 @@ Abra `index.html` no navegador. Não precisa instalar nada.
 
 Bandeira perdida soma 3 s. Rampa bem saltada desconta 1 s. Bandeiras e manobras rendem dinheiro para a loja, que fica no celular do jogo.
 
-Num tombo leve o jogador se levanta, busca o equipamento, calça e segue. Toda batida forte chama o resgate: ambulância, hospital e casa. O botão Pular leva direto para casa, já recuperado.
+Num tombo leve o jogador se levanta, busca o equipamento, calça e segue. Toda batida forte chama o resgate: ambulância, hospital e casa. O botão Pular leva direto para casa, já recuperado. Árvore, pedra, tronco, torre do teleférico e casa são sólidos: de leve, o jogador escorrega em volta; de frente, cai; e, rolando, bate e para ou desvia.
 
 ## Jogo livre
 

@@ -137,6 +137,10 @@
   function pay(n) { const v = Math.round(n * WORTH[place.color]); if (v > 0) { earned += v; wallet.earn(v); K.sound.cash(); } return v; }
   function toast(text) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = text.length > 20 ? 'show long' : 'show'; }
 
+  // Pancada: a árvore solta a neve dos galhos; pedra e tronco levantam neve na base
+  function knock(e) {
+    const y = world.ground(e.x, e.d), tree = e.kind === 'pine'; if (tree) for (let i = 0; i < 5; i++) world.puff(e.x, y + (1.2 + i * .75) * e.size, -e.d, 0, -.6, 0, 16, 2.2, .7, 1.3); else world.puff((e.x + run.x) / 2, y + .4, -(e.d + run.d) / 2, 0, 1.8, 1, 30, 3, .5, 1);
+  }
   function handle(events) {
     for (const e of events) {
       const y = world.ground(run.x, run.d);
@@ -145,7 +149,8 @@
       else if (e.type === 'miss') { K.sound.miss(); world.markGate(e.gate.index, false); gateDots[e.gate.index].setAttribute('fill', '#c3ccd8'); toast(`Perdeu a bandeira: +${K.GATE_PENALTY} s`); }
       else if (e.type === 'takeoff') K.sound.jump();
       else if (e.type === 'land') { world.puff(run.x, y, -run.d, 0, 1, -run.speed * .5, 46, 2.4, .6, 1.2); if (e.pay) { if (e.names.length > 1 || Math.random() < .5) setTimeout(() => { if (state === 'run') crew.cheer('manobra'); }, 1400); K.sound.bonus(); toast(`${e.names.join(' + ')}! +${K.cash(pay(e.pay))}`); } else if (e.bonus) { K.sound.bonus(); toast(place.free ? 'Belo salto!' : `Belo salto! −${K.JUMP_BONUS} s`); } }
-      else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.speed > UGLY + ({ skier: 5, trick: 8 }[e.kind] || 0) && !run.rescued) { run.rescued = true; run.down += 3; storyAt = clock + run.fall.time + .7; }
+      else if (e.type === 'hit') { K.sound.bump(Math.min(1.2, e.speed / 9)); shake = Math.max(shake, Math.min(.4, e.speed * .03)); knock(e); }
+      else if (e.type === 'crash') { K.sound.crash(); shake = .5; if (e.kind !== 'skier' && e.kind !== 'trick') knock(e); if (e.speed > UGLY + ({ skier: 5, trick: 8 }[e.kind] || 0) && !run.rescued) { run.rescued = true; run.down += 3; storyAt = clock + run.fall.time + .7; }
         dropKit(); world.puff(run.x, y + .4, -run.d, 0, 2.4, -3, 80, 5, .4, 1.1); toast(e.kind === 'skier' ? 'Batida! Olha o outro aí' : e.kind === 'trick' ? 'Faltou altura para a manobra' : 'Tombo!'); if (e.kind !== 'trick') K.phone.news('tombo'); }
       else if (e.type === 'bounce') { K.sound.bump(e.speed / 30); shake = Math.max(shake, .15); world.puff(run.x, y + .1, -run.d, Math.sin(run.travel) * e.speed * .5, 2.2, -e.speed * .5, 40, 3.4, .55, 1.2); }
       else if (e.type === 'up') { pickKit(); K.sound.jump(); }
